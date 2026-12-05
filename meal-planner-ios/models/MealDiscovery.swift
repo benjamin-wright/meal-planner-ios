@@ -314,7 +314,7 @@ final class MealDiscovery {
         return result
     }
 
-    private static func sourceID(_ source: DishID) -> String {
+    nonisolated fileprivate static func sourceID(_ source: DishID) -> String {
         switch source {
         case .recipe(let id): return "r:\(id.uuidString)"
         case .readymeal(let id): return "m:\(id.uuidString)"
