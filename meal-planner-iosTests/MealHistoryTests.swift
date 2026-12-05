@@ -78,17 +78,13 @@ struct MealHistoryTests {
         #expect(histories.allSatisfy { $0.components.first?.sourceID == fixture.recipe.id })
     }
 
-    @Test func clearBackfillsActivePlansAndRetainsHistoryWithoutSavingTemplates() throws {
+    @Test func clearBackfillsActivePlansAndRetainsHistory() throws {
         let fixture = try Fixture()
         let plan = PlannedMeal(mealType: .dinner, day: .friday,
                                components: [MealComponent(recipe: fixture.recipe, course: .side)])
-        let template = Meal(name: "A named meal", mealType: .lunch,
-                            components: [MealComponent(recipe: fixture.otherRecipe)])
         fixture.context.insert(plan)
-        fixture.context.insert(template)
         try fixture.context.save()
         let planID = plan.id
-        let templateID = template.id
 
         try PlannerStore(context: fixture.context).clear()
 
@@ -98,8 +94,7 @@ struct MealHistoryTests {
         #expect(histories.map(\.id) == [planID])
         #expect(histories.first?.components.first?.course == .side)
         #expect(histories.first?.name == fixture.recipe.name)
-        #expect(try verification.fetch(Meal.descriptor(id: templateID)).count == 1)
-        #expect(try verification.fetch(FetchDescriptor<MealComponent>()).count == 1)
+        #expect(try verification.fetch(FetchDescriptor<MealComponent>()).isEmpty)
     }
 
     @Test func explicitDeletionRetractsOnlyThatPlansHistory() throws {
@@ -201,7 +196,7 @@ struct MealHistoryTests {
         let url = directory.appendingPathComponent("store")
         let legacySchema = Schema([
             meal_planner_ios.Category.self, meal_planner_ios.Unit.self, AppSettings.self, Item.self,
-            RecipieIngredient.self, Recipie.self, MealComponent.self, Meal.self,
+            RecipieIngredient.self, Recipie.self, MealComponent.self,
             PlannedMeal.self, PlannedMiscEntry.self, ShoppingListEntry.self,
         ])
         let expected = try autoreleasepool {
@@ -209,12 +204,9 @@ struct MealHistoryTests {
             let container = try ModelContainer(for: legacySchema, configurations: [configuration])
             let fixture = try Fixture(context: ModelContext(container))
             let plan = PlannedMeal(mealType: .lunch, components: [MealComponent(recipe: fixture.recipe)])
-            let template = Meal(name: "Keep this saved meal", mealType: .dinner,
-                                components: [MealComponent(recipe: fixture.otherRecipe, course: .side)])
             fixture.context.insert(plan)
-            fixture.context.insert(template)
             try fixture.context.save()
-            return (planID: plan.id, templateID: template.id, recipeID: fixture.recipe.id)
+            return (planID: plan.id, recipeID: fixture.recipe.id)
         }
         let configuration = ModelConfiguration("Legacy", schema: Models.schema, url: url, cloudKitDatabase: .none)
         let firstDate = try autoreleasepool {
@@ -224,7 +216,6 @@ struct MealHistoryTests {
             #expect(histories.count == 1)
             #expect(history.id == expected.planID)
             #expect(history.components.first?.sourceID == expected.recipeID)
-            #expect(try models.context.fetch(Meal.descriptor(id: expected.templateID)).first?.name == "keep this saved meal")
             #expect(try models.context.fetch(FetchDescriptor<PlannedMeal>()).count == 1)
             return history.savedAt
         }

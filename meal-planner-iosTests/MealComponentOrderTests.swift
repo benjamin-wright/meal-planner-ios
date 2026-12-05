@@ -10,8 +10,7 @@ struct MealComponentOrderTests {
         let main = MealComponent(recipe: Recipie(name: "Main dish"), course: .main)
         let secondSide = MealComponent(recipe: Recipie(name: "Alpha side"), course: .side)
         let starter = MealComponent(recipe: Recipie(name: "Starter"), course: .starter)
-        let meal = Meal(name: "Dinner", mealType: .dinner,
-                        components: [firstSide, main, secondSide, starter])
+        let meal = PlannedMeal(mealType: .dinner, components: [firstSide, main, secondSide, starter])
         let expectedIDs = [starter.id, main.id, firstSide.id, secondSide.id]
         #expect(meal.orderedComponents.map(\.id) == expectedIDs)
         #expect(meal.orderedComponents.map(\.sortOrder) == [3, 1, 0, 2])
@@ -45,21 +44,14 @@ struct MealComponentOrderTests {
         let portion = MealComponentDraft(source: .ingredient(apple.id), course: .starter,
                                          quantity: 0.5, unitID: count.id)
         let ready = MealComponentDraft(source: .readymeal(readymeal.id), course: .main)
-        var draft = MealDraft(mealType: .lunch)
-        draft.name = "Course ordered lunch"
-        draft.components = [ordinary, portion, modified, ready]
-        let templateID = try MealStore(context: context).save(draft, id: nil)
+        var plan = PlannedMealDraft(components: [ordinary, portion, modified, ready])
 
         let editing = ModelContext(context.container)
-        let template = try #require(editing.fetch(Meal.descriptor(id: templateID)).first)
-        let original = [portion, ready, ordinary, modified]
-        #expect(try MealStore(context: editing).draft(id: templateID).components == original)
-        var plan = PlannedMealDraft(meal: template)
-        #expect(Set(plan.components.map(\.id)).isDisjoint(with: original.map(\.id)))
         let plannedStore = PlannedMealStore(context: editing)
         try plannedStore.save(plan, id: nil, mealType: .lunch, day: nil)
         let plannedID = try #require(editing.fetch(FetchDescriptor<PlannedMeal>()).first?.id)
         plan = try plannedStore.draft(id: plannedID)
+        #expect(plan.components == [portion, ready, ordinary, modified])
         let plannedPortionID = plan.components[0].id
         let plannedModifiedID = plan.components[3].id
         plan.components[0].course = .dessert
@@ -77,7 +69,6 @@ struct MealComponentOrderTests {
         #expect(occurrences.count == 2)
         #expect(Set(occurrences.map(\.id)).count == 2)
         #expect(occurrences.first { $0.id != plannedModifiedID }?.ingredientOverrides.isEmpty == true)
-        #expect(try MealStore(context: verification).draft(id: templateID).components == original)
         let persistedPlan = try #require(verification.fetch(PlannedMeal.descriptor(id: plannedID)).first)
         #expect(persistedPlan.displayName == "Beans, Apple dish*, Apple dish")
     }

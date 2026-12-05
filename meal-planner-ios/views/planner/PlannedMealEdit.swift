@@ -46,7 +46,7 @@ struct PlannedMealEdit: View {
         }
     }
 
-    private func chooseMeal() {
+    private func chooseRecipe() {
         router.showMealDiscovery(mealType: mealType, plannedMealID: id, draft: draft) { selected in
             // The picker supplies dishes; the planner retains its slot and serving count.
             draft = selected
@@ -65,11 +65,6 @@ struct PlannedMealEdit: View {
         } catch {
             saveError = error.localizedDescription
         }
-    }
-
-    private func saveAsMeal() {
-        let mealDraft = MealDraft(plannedMeal: draft, mealType: mealType)
-        router.path.append(.newMealDraft(mealDraft))
     }
 
     private func addDish() {
@@ -106,7 +101,7 @@ struct PlannedMealEdit: View {
                         Text(validationError.localizedDescription).foregroundStyle(.red)
                     }
                     IntegerInput(number: $draft.servings, label: "Servings", placeholder: "servings")
-                    Button("Choose a meal", systemImage: "sparkle.magnifyingglass", action: chooseMeal)
+                    Button("Find a recipe", systemImage: "sparkle.magnifyingglass", action: chooseRecipe)
                         .accessibilityIdentifier("chooseMeal")
                 } header: {
                     GlassSectionHeader(title: "Details")
@@ -114,21 +109,12 @@ struct PlannedMealEdit: View {
             },
             actions: {
                 VStack(alignment: .leading, spacing: 12) {
-                    HStack(spacing: 12) {
-                        Button(action: save) {
-                            Text(id == nil ? "Add" : "Save").frame(maxWidth: .infinity)
-                        }
-                        .buttonStyle(.borderless)
-                        Button(action: saveAsMeal) {
-                            Image(systemName: "square.and.arrow.down").frame(width: 20, height: 20)
-                        }
-                        .buttonStyle(.bordered)
-                        .buttonBorderShape(.circle)
-                        .accessibilityLabel("Save as Meal")
-                        .accessibilityHint("Opens a new saved meal with these dishes pre-filled")
+                    Button(action: save) {
+                        Text(id == nil ? "Add" : "Save").frame(maxWidth: .infinity)
                     }
+                    .buttonStyle(.borderless)
                     .disabled(!validationErrors.isEmpty)
-                    Text("Planning a meal automatically remembers its dishes and courses for future suggestions.")
+                    Text("Planning a meal automatically remembers which dishes went together, to suggest sides later.")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                 }

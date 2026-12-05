@@ -22,15 +22,6 @@ struct WhitespaceTrimmingTests {
         var recipe = RecipieDraft()
         recipe.name = name
         #expect(recipe.validate().contains(.nameTooShort))
-
-        var meal = MealDraft()
-        meal.name = name
-        meal.components = [MealComponentDraft(source: .recipe(UUID()))]
-        #expect(meal.validate().contains(.nameTooShort))
-
-        let savedMeal = Meal(name: name, mealType: .dinner,
-                             components: [MealComponent(recipe: Recipie(name: "Soup"))])
-        #expect(!savedMeal.isValid)
     }
 
     @Test
@@ -39,28 +30,22 @@ struct WhitespaceTrimmingTests {
         var category = CategoryDraft()
         var item = ItemDraft(categoryID: UUID())
         var recipe = RecipieDraft()
-        var meal = MealDraft()
-        meal.components = [MealComponentDraft(source: .recipe(UUID()))]
 
         for name in ["Soup", "\t Soup \n"] {
             category.name = name
             item.name = name
             recipe.name = name
-            meal.name = name
             #expect(category.validate(existingNames: existingNames) == [.duplicateName])
             #expect(item.validate(existingNames: existingNames) == [.duplicateName])
             #expect(recipe.validate(existingNames: existingNames) == [.duplicateName])
-            #expect(meal.validate(existingNames: existingNames) == [.duplicateName])
         }
 
         category.name = " soup "
         item.name = " soup "
         recipe.name = " soup "
-        meal.name = " soup "
         #expect(category.validate(existingNames: existingNames).isEmpty)
         #expect(item.validate(existingNames: existingNames).isEmpty)
         #expect(recipe.validate(existingNames: existingNames) == [.duplicateName])
-        #expect(meal.validate(existingNames: existingNames).isEmpty)
     }
 
     @Test
@@ -194,41 +179,14 @@ struct WhitespaceTrimmingTests {
     }
 
     @Test
-    func mealStoreTrimsCreatedAndUpdatedNames() throws {
-        let context = try makeTestContext()
-        let recipe = Recipie(name: "Soup")
-        context.insert(recipe)
-        try context.save()
-        let store = MealStore(context: context)
-        var draft = MealDraft(mealType: .dinner)
-        draft.name = " \nSoup  supper\t "
-        draft.components = [MealComponentDraft(source: .recipe(recipe.id))]
-        try store.save(draft, id: nil)
-        let meal = try #require(context.fetch(FetchDescriptor<Meal>()).first)
-        #expect(meal.name == "Soup  supper")
-
-        draft.name = "\tSoup  supper\n"
-        try store.save(draft, id: meal.id)
-        draft.name = " \tQuick  supper\n "
-        try store.save(draft, id: meal.id)
-
-        let persisted = try #require(ModelContext(context.container).fetch(Meal.descriptor(id: meal.id)).first)
-        #expect(persisted.name == "Quick  supper")
-        #expect(persisted.components.map(\.id) == draft.components.map(\.id))
-    }
-
-    @Test
     func storesRejectNamesMatchingPaddedExistingRecords() throws {
         let context = try makeTestContext()
         let category = meal_planner_ios.Category(name: " \nProduce\t ", order: 0)
         let item = Item(name: " \nTomatoes\t ", category: category, kind: .ingredient)
         let recipe = Recipie(name: " \nTomato soup\t ")
-        let meal = Meal(name: " \nSoup supper\t ", mealType: .dinner,
-                        components: [MealComponent(recipe: recipe)])
         context.insert(category)
         context.insert(item)
         context.insert(recipe)
-        context.insert(meal)
         try context.save()
 
         var categoryDraft = CategoryDraft()
@@ -240,15 +198,10 @@ struct WhitespaceTrimmingTests {
         var recipeDraft = RecipieDraft()
         recipeDraft.name = "\tTomato soup\n"
         #expect(throws: RecipieStore.Error.self) { try RecipieStore(context: context).save(recipeDraft, id: nil) }
-        var mealDraft = MealDraft()
-        mealDraft.name = "\tSoup supper\n"
-        mealDraft.components = [MealComponentDraft(source: .recipe(recipe.id))]
-        #expect(throws: MealStore.Error.self) { try MealStore(context: context).save(mealDraft, id: nil) }
 
         #expect(try context.fetch(FetchDescriptor<meal_planner_ios.Category>()).count == 1)
         #expect(try context.fetch(FetchDescriptor<Item>()).count == 1)
         #expect(try context.fetch(FetchDescriptor<Recipie>()).count == 1)
-        #expect(try context.fetch(FetchDescriptor<Meal>()).count == 1)
     }
 
     @Test

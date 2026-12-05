@@ -15,9 +15,23 @@ final class MealDiscoveryUITests: MealPlannerUITestCase {
         let choose = app.buttons["chooseMeal"]
         scrollTo(choose, in: app)
         choose.tap()
-        XCTAssertTrue(app.navigationBars["Choose a meal"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.navigationBars["Choose a recipe"].waitForExistence(timeout: 5))
         app.buttons["mealDiscovery-\(mode)"].tap()
         XCTAssertTrue(app.navigationBars[title].waitForExistence(timeout: 5))
+    }
+
+    /// Choosing a recipe opens the sides step; finish it without sides unless told otherwise.
+    private func useRecipe(_ name: String, in app: XCUIApplication) {
+        let use = app.buttons["useRecipe-\(name)"]
+        scrollTo(use, in: app)
+        use.tap()
+        XCTAssertTrue(app.buttons["confirmMealChoice"].waitForExistence(timeout: 10), app.debugDescription)
+    }
+
+    private func skipSides(in app: XCUIApplication) {
+        let confirm = app.buttons["confirmMealChoice"]
+        scrollTo(confirm, in: app)
+        confirm.tap()
     }
 
     private func search(_ value: String, field identifier: String, in app: XCUIApplication) {
@@ -73,7 +87,7 @@ final class MealDiscoveryUITests: MealPlannerUITestCase {
         choose("ingredient", title: "By ingredient", in: app)
 
         selectIngredient("rosemary", in: app)
-        let chicken = app.buttons["useMeal-roast chicken"]
+        let chicken = app.buttons["useRecipe-roast chicken"]
         scrollTo(chicken, in: app)
         XCTAssertTrue(chicken.exists)
 
@@ -83,15 +97,14 @@ final class MealDiscoveryUITests: MealPlannerUITestCase {
         scrollTo(vegetarian, in: app)
         vegetarian.tap()
         XCTAssertTrue(vegetarian.isSelected)
-        let soup = app.buttons["useMeal-carrot soup"]
+        let soup = app.buttons["useRecipe-carrot soup"]
         scrollTo(soup, in: app)
         XCTAssertTrue(soup.exists)
         XCTAssertFalse(chicken.exists)
-        XCTAssertFalse(app.buttons["useMeal-roast chicken dinner"].exists)
 
-        // No vegetarian meal in the fixture contains both rosemary and apples.
+        // No vegetarian recipe in the fixture contains both rosemary and apples.
         selectIngredient("apples", in: app)
-        let empty = app.staticTexts["No matching meal ideas"]
+        let empty = app.staticTexts["No matching recipes"]
         scrollTo(empty, in: app)
         XCTAssertTrue(empty.exists)
         XCTAssertFalse(soup.exists)
@@ -102,24 +115,21 @@ final class MealDiscoveryUITests: MealPlannerUITestCase {
         XCTAssertFalse(app.buttons["Remove rosemary filter"].exists)
         XCTAssertFalse(app.buttons["Remove apples filter"].exists)
         XCTAssertFalse(app.buttons["mealFilterVegetarian"].isSelected)
-        let prompt = app.staticTexts["Choose an ingredient above to see meal ideas."]
+        let prompt = app.staticTexts["Choose an ingredient above to see recipe ideas."]
         scrollTo(prompt, in: app)
         XCTAssertTrue(prompt.exists)
     }
 
-    func testNamePreviewAndMealSelectionStayUncommitted() {
+    func testNamePreviewAndRecipeSelectionStayUncommitted() {
         let app = XCUIApplication()
         launchInPortrait(app)
         openMonday(in: app)
         choose("name", title: "By name", in: app)
         search("carrot soup", field: "mealNameSearch", in: app)
 
-        let preview = app.buttons["previewMeal-carrot soup"]
+        let preview = app.buttons["previewRecipe-carrot soup"]
         scrollTo(preview, in: app)
         preview.tap()
-        XCTAssertTrue(app.navigationBars["Meal preview"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.staticTexts["For 2 people · Recipe"].exists)
-        row("carrot soup", in: app).tap()
         XCTAssertTrue(app.navigationBars["carrot soup"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.staticTexts["A warming carrot and rosemary soup"].exists)
         let onionQuantity = app.descendants(matching: .any).matching(NSPredicate(
@@ -131,14 +141,11 @@ final class MealDiscoveryUITests: MealPlannerUITestCase {
         XCTAssertFalse(app.buttons["saveRecipe"].exists)
         XCTAssertFalse(app.buttons["savePlannedRecipe"].exists)
 
-        app.navigationBars["carrot soup"].buttons.element(boundBy: 0).tap()
-        XCTAssertTrue(app.navigationBars["Meal preview"].waitForExistence(timeout: 5))
-        app.navigationBars["Meal preview"].buttons["Done"].tap()
+        app.navigationBars["carrot soup"].buttons["Done"].tap()
         XCTAssertTrue(app.navigationBars["By name"].waitForExistence(timeout: 5))
         XCTAssertEqual(app.textFields["mealNameSearch"].value as? String, "carrot soup")
-        let use = app.buttons["useMeal-carrot soup"]
-        scrollTo(use, in: app)
-        use.tap()
+        useRecipe("carrot soup", in: app)
+        skipSides(in: app)
         XCTAssertTrue(app.navigationBars["Monday Dinner"].waitForExistence(timeout: 5))
         XCTAssertTrue(component("carrot soup", course: "Main", in: app).exists)
 
@@ -147,17 +154,9 @@ final class MealDiscoveryUITests: MealPlannerUITestCase {
         XCTAssertTrue(app.navigationBars["Planner"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.buttons["Add dinner for Monday"].exists)
         XCTAssertFalse(app.staticTexts["plannedDinner-Monday"].exists)
-        openMonday(in: app)
-        choose("name", title: "By name", in: app)
-        search("carrot soup", field: "mealNameSearch", in: app)
-        scrollTo(app.buttons["previewMeal-carrot soup"], in: app)
-        app.buttons["previewMeal-carrot soup"].tap()
-        XCTAssertTrue(app.navigationBars["Meal preview"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.staticTexts["For 2 people · Recipe"].exists)
-        XCTAssertFalse(app.staticTexts["For 2 people · Previously planned"].exists)
     }
 
-    func testPescatarianMealsIncludeFishAndVegetablesButExcludeMeat() {
+    func testPescatarianRecipesIncludeFishAndVegetablesButExcludeMeat() {
         let app = XCUIApplication()
         launchInPortrait(app)
         openMonday(in: app)
@@ -167,18 +166,17 @@ final class MealDiscoveryUITests: MealPlannerUITestCase {
         let vegetarian = app.buttons["mealFilterVegetarian"]
         scrollTo(vegetarian, in: app)
         vegetarian.tap()
-        XCTAssertFalse(app.buttons["useMeal-salmon salad"].exists)
+        XCTAssertFalse(app.buttons["useRecipe-salmon salad"].exists)
 
         let pescatarian = app.buttons["mealFilterPescetarian"]
         scrollTo(pescatarian, in: app)
         pescatarian.tap()
         XCTAssertTrue(pescatarian.isSelected)
         XCTAssertFalse(vegetarian.isSelected)
-        let fish = app.buttons["useMeal-salmon salad"]
+        let fish = app.buttons["useRecipe-salmon salad"]
         scrollTo(fish, in: app)
         XCTAssertTrue(fish.exists)
-        XCTAssertFalse(app.buttons["useMeal-roast chicken dinner"].exists)
-        let vegetable = app.buttons["useMeal-breakfast loaf"]
+        let vegetable = app.buttons["useRecipe-breakfast loaf"]
         scrollTo(vegetable, in: app)
         XCTAssertTrue(vegetable.exists)
 
@@ -219,7 +217,7 @@ final class MealDiscoveryUITests: MealPlannerUITestCase {
         XCTAssertTrue(component("salmon salad", course: "Main", in: app).exists)
     }
 
-    func testCommittedCombinationSurvivesClearAndRelaunch() {
+    func testCommittedPairingIsSuggestedAsASideAfterClearAndRelaunch() {
         let app = XCUIApplication()
         launchInPortrait(app)
         openMonday(in: app)
@@ -236,15 +234,12 @@ final class MealDiscoveryUITests: MealPlannerUITestCase {
         launchInPortrait(app)
         openMonday(in: app)
         choose("name", title: "By name", in: app)
-        search("carrot soup, mashed potatoes", field: "mealNameSearch", in: app)
-        let preview = app.buttons["previewMeal-carrot soup, mashed potatoes"]
-        scrollTo(preview, in: app)
-        preview.tap()
-        XCTAssertTrue(app.navigationBars["Meal preview"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.staticTexts["For 2 people · Previously planned"].exists)
-        let use = app.buttons["usePreviewedMeal"]
-        scrollTo(use, in: app)
-        use.tap()
+        search("carrot soup", field: "mealNameSearch", in: app)
+        useRecipe("carrot soup", in: app)
+        let side = app.buttons["suggestedSide-mashed potatoes"]
+        scrollTo(side, in: app)
+        side.tap()
+        skipSides(in: app)
         XCTAssertTrue(app.navigationBars["Monday Dinner"].waitForExistence(timeout: 5))
         XCTAssertTrue(component("carrot soup", course: "Main", in: app).exists)
         XCTAssertTrue(component("mashed potatoes", course: "Side", in: app).exists)
@@ -257,7 +252,7 @@ final class MealDiscoveryUITests: MealPlannerUITestCase {
         openMonday(in: app)
         choose("suggest", title: "Suggest", in: app)
 
-        let options = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "useMeal-"))
+        let options = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "useRecipe-"))
         XCTAssertTrue(options.firstMatch.waitForExistence(timeout: 5))
         var identifiers = Set<String>()
         let more = app.buttons["moreMealSuggestions"]
@@ -270,14 +265,16 @@ final class MealDiscoveryUITests: MealPlannerUITestCase {
         }
         // Every other main in the sample catalogue is already in the plan.
         // Don't fill three slots by stripping the sides from Roast Chicken Dinner.
-        XCTAssertEqual(identifiers, Set(["useMeal-carrot soup"]))
+        XCTAssertEqual(identifiers, Set(["useRecipe-carrot soup"]))
         XCTAssertFalse(more.isEnabled)
-        XCTAssertFalse(identifiers.contains("useMeal-mashed potatoes"), "A learned side is not a complete meal")
-        XCTAssertFalse(identifiers.contains("useMeal-apple crumble"), "A learned dessert is not a complete meal")
+        XCTAssertFalse(identifiers.contains("useRecipe-mashed potatoes"), "A learned side is not a complete meal")
+        XCTAssertFalse(identifiers.contains("useRecipe-apple crumble"), "A learned dessert is not a complete meal")
 
         let selected = app.buttons[identifiers.sorted().first!]
         scrollTo(selected, in: app)
         selected.tap()
+        XCTAssertTrue(app.buttons["confirmMealChoice"].waitForExistence(timeout: 10))
+        skipSides(in: app)
         XCTAssertTrue(app.navigationBars["Monday Dinner"].waitForExistence(timeout: 5))
         let dish = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "mealComponent-")).firstMatch
         XCTAssertTrue(dish.waitForExistence(timeout: 5))

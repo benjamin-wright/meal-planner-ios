@@ -98,7 +98,6 @@ final class MealComponent {
     var item: Item?
     var quantity: Double?
     var unit: Unit?
-    var meal: Meal?
     var plannedMeal: PlannedMeal?
     var ingredientOverrides: [RecipeIngredientOverride]? = nil
 
@@ -140,7 +139,6 @@ final class MealComponent {
         item: Item? = nil,
         quantity: Double? = nil,
         unit: Unit? = nil,
-        meal: Meal? = nil,
         plannedMeal: PlannedMeal? = nil
     ) {
         self.id = id
@@ -151,7 +149,6 @@ final class MealComponent {
         self.item = item
         self.quantity = quantity
         self.unit = unit
-        self.meal = meal
         self.plannedMeal = plannedMeal
     }
 
@@ -219,7 +216,6 @@ enum MealComponentPersistence {
         _ drafts: [MealComponentDraft],
         context: ModelContext,
         existingComponents: [MealComponent],
-        meal: Meal? = nil,
         plannedMeal: PlannedMeal? = nil
     ) throws -> [Selection] {
         let recipes = Dictionary(uniqueKeysWithValues: try context.fetch(FetchDescriptor<Recipie>()).map { ($0.id, $0) })
@@ -232,7 +228,6 @@ enum MealComponentPersistence {
         return try drafts.map { draft in
             if let row = allComponents[draft.id] {
                 guard ownedIDs.contains(row.id),
-                      row.meal?.id == meal?.id,
                       row.plannedMeal?.id == plannedMeal?.id else {
                     throw Error.ownershipConflict
                 }
@@ -262,7 +257,6 @@ enum MealComponentPersistence {
         _ selections: [Selection],
         context: ModelContext,
         existingComponents: [MealComponent],
-        meal: Meal? = nil,
         plannedMeal: PlannedMeal? = nil
     ) -> [MealComponent] {
         let existing = Dictionary(uniqueKeysWithValues: existingComponents.map { ($0.id, $0) })
@@ -282,7 +276,6 @@ enum MealComponentPersistence {
             row.quantity = selection.draft.quantity
             row.unit = selection.unit
             row.ingredientOverrides = selection.draft.ingredientOverrides.isEmpty ? nil : selection.draft.ingredientOverrides
-            row.meal = meal
             row.plannedMeal = plannedMeal
             return row
         }

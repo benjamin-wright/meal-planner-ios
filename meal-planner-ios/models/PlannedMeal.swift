@@ -30,11 +30,6 @@ struct PlannedMealDraft {
         self.servings = servings
     }
 
-    init(meal: Meal) {
-        self.components = meal.orderedComponents.map { MealComponentDraft(copying: $0) }
-        self.servings = 2
-    }
-
     func validate() -> [ValidationError] {
         var errors: [ValidationError] = []
         if components.isEmpty { errors.append(.noDishes) }

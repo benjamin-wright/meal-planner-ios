@@ -6,52 +6,40 @@ import Testing
 @MainActor
 struct PlannerInvariantTests {
     @Test
-    func anotherMealTypesTemplateCanFillAnExistingDinnerSlot() throws {
-        for templateType in [MealType.breakfast, .lunch] {
-            let fixture = try makeFixture()
-            let context = fixture.context
-            let store = PlannedMealStore(context: context)
-            try store.save(fixture.draft, id: nil, mealType: .dinner, day: .monday)
-            let planned = try #require(context.fetch(FetchDescriptor<PlannedMeal>()).first)
-            let template = Meal(name: "Selected template", mealType: templateType, components: [
-                MealComponent(readymeal: fixture.readymeal, course: .side)
-            ])
-            context.insert(template)
-            try context.save()
+    func aReplacementDraftCanFillAnExistingDinnerSlot() throws {
+        let fixture = try makeFixture()
+        let context = fixture.context
+        let store = PlannedMealStore(context: context)
+        try store.save(fixture.draft, id: nil, mealType: .dinner, day: .monday)
+        let planned = try #require(context.fetch(FetchDescriptor<PlannedMeal>()).first)
+        let replacement = PlannedMealDraft(components: [
+            MealComponentDraft(source: .readymeal(fixture.readymeal.id), course: .side)
+        ])
 
-            try store.save(PlannedMealDraft(meal: template), id: planned.id,
-                           mealType: .dinner, day: .monday)
+        try store.save(replacement, id: planned.id, mealType: .dinner, day: .monday)
 
-            let persisted = try #require(ModelContext(context.container)
-                .fetch(PlannedMeal.descriptor(id: planned.id)).first)
-            #expect(persisted.mealTypeEnum == .dinner)
-            #expect(persisted.dayEnum == .monday)
-            #expect(persisted.components.first?.courseEnum == .side)
-            #expect(persisted.components.first?.id != template.components.first?.id)
-            #expect(template.mealType == templateType)
-        }
+        let persisted = try #require(ModelContext(context.container)
+            .fetch(PlannedMeal.descriptor(id: planned.id)).first)
+        #expect(persisted.mealTypeEnum == .dinner)
+        #expect(persisted.dayEnum == .monday)
+        #expect(persisted.components.count == 1)
+        #expect(persisted.components.first?.courseEnum == .side)
+        #expect(persisted.components.first?.id == replacement.components[0].id)
     }
 
     @Test
-    func aDinnerTemplateCanFillAnUndatedPlannerList() throws {
+    func aDraftCanFillAnUndatedPlannerList() throws {
         for mealType in [MealType.breakfast, .lunch] {
             let fixture = try makeFixture()
             let context = fixture.context
-            let template = Meal(name: "Dinner template", mealType: .dinner, components: [
-                MealComponent(readymeal: fixture.readymeal)
-            ])
-            context.insert(template)
-            try context.save()
 
-            try PlannedMealStore(context: context).save(PlannedMealDraft(meal: template), id: nil,
-                                                       mealType: mealType, day: nil)
+            try PlannedMealStore(context: context).save(fixture.draft, id: nil, mealType: mealType, day: nil)
 
             let persisted = try #require(ModelContext(context.container)
                 .fetch(FetchDescriptor<PlannedMeal>()).first)
             #expect(persisted.mealTypeEnum == mealType)
             #expect(persisted.dayEnum == nil)
             #expect(persisted.components.first?.source == .readymeal(fixture.readymeal.id))
-            #expect(persisted.components.first?.id != template.components.first?.id)
         }
     }
 
