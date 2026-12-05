@@ -14,7 +14,7 @@ struct PickerCreationTests {
         let discovery = router.showMealDiscovery(mealType: .dinner, plannedMealID: nil, draft: initial) {
             selections.append($0)
         }
-        let child = router.showCreation(.meal(.dinner)) { _ in }
+        let child = router.showCreation(.recipe) { _ in }
         #expect(router.complete(child, with: UUID()))
         #expect(selections.isEmpty)
         let component = MealComponentDraft(source: .recipe(UUID()), course: .side)
@@ -105,13 +105,14 @@ struct PickerCreationTests {
         #expect(router.path.isEmpty)
     }
 
-    @Test func nestedRecipeCreationSelectsADishWithoutCompletingItsMeal() {
+    @Test func nestedRecipeCreationSelectsADishWithoutCompletingItsParent() {
         let router = FlowRouter()
-        var selectedMealID: UUID?
+        var selections: [PlannedMealDraft] = []
         var components: [MealComponentDraft] = []
-        let picker = router.showPlannerMealPicker(mealType: .lunch) { selectedMealID = $0 }
-        let mealCreation = router.showCreation(.meal(.lunch)) { router.complete(picker, with: $0) }
-        let mealEditorPath = router.path
+        let discovery = router.showMealDiscovery(mealType: .lunch, plannedMealID: nil, draft: .init()) {
+            selections.append($0)
+        }
+        let discoveryPath = router.path
         let dishPicker = router.showDishPicker { components.append($0) }
         let recipeCreation = router.showCreation(.recipe) {
             router.complete(dishPicker, with: MealComponentDraft(source: .recipe($0)))
@@ -120,13 +121,12 @@ struct PickerCreationTests {
         let recipeID = UUID()
         #expect(router.complete(recipeCreation, with: recipeID))
         #expect(components.map(\.source) == [.recipe(recipeID)])
-        #expect(selectedMealID == nil)
-        #expect(router.path == mealEditorPath)
+        #expect(selections.isEmpty)
+        #expect(router.path == discoveryPath)
         #expect(!router.complete(recipeCreation, with: recipeID))
-        #expect(selectedMealID == nil)
-        let mealID = UUID()
-        #expect(router.complete(mealCreation, with: mealID))
-        #expect(selectedMealID == mealID)
+        #expect(selections.isEmpty)
+        #expect(router.complete(discovery, with: PlannedMealDraft()))
+        #expect(selections.count == 1)
         #expect(router.path.isEmpty)
     }
 
@@ -159,13 +159,10 @@ struct PickerCreationTests {
         let recipe = try #require(context.fetch(Recipie.descriptor(id: recipeID)).first)
         #expect(recipe.name == "picker apple salad")
 
-        var mealDraft = MealDraft(mealType: .lunch)
-        mealDraft.name = "Picker lunch"
-        mealDraft.components = [MealComponentDraft(source: .recipe(recipeID), course: .main)]
-        let mealID = try MealStore(context: context).save(mealDraft, id: nil)
-        let meal = try #require(context.fetch(Meal.descriptor(id: mealID)).first)
-        #expect(meal.name == mealDraft.name)
-        #expect(meal.orderedComponents.map(\.source) == [.recipe(recipeID)])
+        let plan = PlannedMealDraft(components: [MealComponentDraft(source: .recipe(recipeID), course: .main)])
+        try PlannedMealStore(context: context).save(plan, id: nil, mealType: .lunch, day: nil)
+        let planned = try #require(context.fetch(FetchDescriptor<PlannedMeal>()).first)
+        #expect(planned.orderedComponents.map(\.source) == [.recipe(recipeID)])
     }
 
     @Test func importedRecipeIdentifierResolvesAfterSeparateContextSave() throws {
@@ -196,7 +193,7 @@ struct PickerCreationTests {
     private func makeContext() throws -> ModelContext {
         try makeTestContext([
             Category.self, meal_planner_ios.Unit.self, Item.self, RecipieIngredient.self,
-            Recipie.self, Meal.self,
+            Recipie.self, PlannedMeal.self,
         ])
     }
 }

@@ -5,23 +5,20 @@ final class PickerCreationUITests: MealPlannerUITestCase {
     func testNestedCreationAddsDishesAndPreservesParentDrafts() {
         let app = XCUIApplication()
         launchInPortrait(app)
-        let mealName = "picker meal"
-        openNewSavedMeal(mealName, in: app)
+        openNewPlannedLunch(in: app)
 
         XCTContext.runActivity(named: "Create recipe and ready-meal dishes in one meal") { _ in
-            createRecipeAndReadyMeal(in: app, mealName: mealName)
+            createRecipeAndReadyMeal(in: app)
         }
         XCTContext.runActivity(named: "Create an ingredient portion and save the same meal") { _ in
             createIngredientPortion(in: app)
             assertComponent("picker recipe", course: "Starter", in: app)
             assertComponent("picker ready meal", course: "Side", in: app)
-            scrollTo(app.textFields["meal name"], in: app)
-            XCTAssertEqual(app.textFields["meal name"].value as? String, mealName)
             saveForm(in: app)
-            XCTAssertTrue(app.navigationBars["Meals"].waitForExistence(timeout: 5))
+            XCTAssertTrue(app.navigationBars["Planner"].waitForExistence(timeout: 5))
         }
-        XCTContext.runActivity(named: "Create a meal and its recipe from the planner picker") { _ in
-            createMealFromPlannerPicker(in: app)
+        XCTContext.runActivity(named: "Create a recipe from the planner picker and use it as the main") { _ in
+            createRecipeFromPlannerPicker(in: app)
         }
         let miscItemName = "new planner misc item"
         XCTContext.runActivity(named: "Create a misc item and reopen its saved planner entry") { _ in
@@ -41,13 +38,13 @@ final class PickerCreationUITests: MealPlannerUITestCase {
     }
 
     @MainActor
-    private func openNewSavedMeal(_ name: String, in app: XCUIApplication) {
-        app.tabBars.buttons["Data"].tap()
-        app.buttons["Meals"].tap()
-        XCTAssertTrue(app.navigationBars["Meals"].waitForExistence(timeout: 5))
+    private func openNewPlannedLunch(in app: XCUIApplication) {
+        app.tabBars.buttons["Planner"].tap()
         app.segmentedControls.buttons["Lunch"].tap()
-        app.collectionViews.buttons["Add"].tap()
-        enterName(name, placeholder: "meal name", in: app)
+        let addLunch = app.buttons["Add lunch"]
+        scrollTo(addLunch, in: app)
+        addLunch.tap()
+        XCTAssertTrue(app.navigationBars["Lunch"].waitForExistence(timeout: 5))
     }
 
     @MainActor
@@ -74,24 +71,22 @@ final class PickerCreationUITests: MealPlannerUITestCase {
     }
 
     @MainActor
-    private func createRecipeAndReadyMeal(in app: XCUIApplication, mealName: String) {
+    private func createRecipeAndReadyMeal(in app: XCUIApplication) {
         let recipeName = "picker recipe"
         let readyMealName = "picker ready meal"
 
         openDishCreation("Recipe", course: "Starter", in: app)
         enterName(recipeName, placeholder: "recipe name", in: app)
         app.buttons["saveRecipe"].tap()
-        XCTAssertTrue(app.navigationBars["Meal"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.navigationBars["Lunch"].waitForExistence(timeout: 5))
         assertComponent(recipeName, course: "Starter", in: app)
 
         openDishCreation("Ready Meal", course: "Side", in: app)
         enterName(readyMealName, placeholder: "item name", in: app)
         saveForm(in: app)
-        XCTAssertTrue(app.navigationBars["Meal"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.navigationBars["Lunch"].waitForExistence(timeout: 5))
         assertComponent(readyMealName, course: "Side", in: app)
         assertComponent(recipeName, course: "Starter", in: app)
-        scrollTo(app.textFields["meal name"], in: app)
-        XCTAssertEqual(app.textFields["meal name"].value as? String, mealName)
     }
 
     @MainActor
@@ -112,13 +107,13 @@ final class PickerCreationUITests: MealPlannerUITestCase {
         XCTAssertTrue(savePortion.isEnabled, app.debugDescription)
         savePortion.tap()
 
-        XCTAssertTrue(app.navigationBars["Meal"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.navigationBars["Lunch"].waitForExistence(timeout: 5))
         assertComponent(ingredientName, course: "Side", in: app)
         XCTAssertTrue(component(ingredientName, course: "Side", in: app).label.contains("0.5 per person"))
     }
 
     @MainActor
-    private func createMealFromPlannerPicker(in app: XCUIApplication) {
+    private func createRecipeFromPlannerPicker(in app: XCUIApplication) {
         app.tabBars.buttons["Planner"].tap()
         app.segmentedControls.buttons["Lunch"].tap()
         let addLunch = app.buttons["Add lunch"]
@@ -126,24 +121,19 @@ final class PickerCreationUITests: MealPlannerUITestCase {
         addLunch.tap()
         XCTAssertTrue(app.navigationBars["Lunch"].waitForExistence(timeout: 5))
         app.buttons["chooseMeal"].tap()
-        XCTAssertTrue(app.navigationBars["Choose a meal"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.navigationBars["Choose a recipe"].waitForExistence(timeout: 5))
         app.buttons["mealDiscovery-name"].tap()
         XCTAssertTrue(app.navigationBars["By name"].waitForExistence(timeout: 5))
         XCTAssertEqual(app.buttons["discoveryMealType"].value as? String, "Lunch")
-        app.buttons["createDiscoveryMeal"].tap()
-        XCTAssertTrue(app.navigationBars["Meal"].waitForExistence(timeout: 5))
+        app.buttons["createDiscoveryRecipe"].tap()
 
-        let mealName = "planner picker meal"
         let recipeName = "planner picker recipe"
-        enterName(mealName, placeholder: "meal name", in: app)
-        openDishCreation("Recipe", course: "Main", in: app)
         enterName(recipeName, placeholder: "recipe name", in: app)
         app.buttons["saveRecipe"].tap()
-        assertComponent(recipeName, course: "Main", in: app)
-        saveForm(in: app)
-
-        XCTAssertTrue(app.navigationBars["Lunch"].waitForExistence(timeout: 5), app.debugDescription)
-        XCTAssertFalse(app.navigationBars["Meal"].exists)
+        XCTAssertTrue(app.navigationBars["Add sides"].waitForExistence(timeout: 5), app.debugDescription)
+        let confirm = app.buttons["confirmMealChoice"]
+        scrollTo(confirm, in: app)
+        confirm.tap()
         assertComponent(recipeName, course: "Main", in: app)
         saveForm(in: app)
         XCTAssertTrue(app.navigationBars["Planner"].waitForExistence(timeout: 5))

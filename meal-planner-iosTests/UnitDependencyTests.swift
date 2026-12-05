@@ -186,9 +186,7 @@ struct UnitDependencyTests {
             #expect(Set(bases.map(\.unitType)) == Set(UnitType.allCases))
             #expect(bases.count == 3)
             let migrations = try models.context.fetch(FetchDescriptor<SavedNameMigrationRecord>())
-            let meals = try models.context.fetch(FetchDescriptor<Meal>())
             #expect(migrations.map(\.id) == [SavedNameMigration.identifier])
-            #expect(meals.allSatisfy { $0.name == $0.name.lowercased() })
             let readyMeals = try models.context.fetch(FetchDescriptor<ShoppingListEntry>()).filter {
                 $0.item?.itemKind == .readymeal
             }
@@ -227,7 +225,6 @@ struct UnitDependencyTests {
         case preferredWeight
         case preferredVolume
         case recipeIngredient
-        case savedMealPortion
         case plannedMealPortion
         case miscellaneousItem
         case miscellaneousNote
@@ -265,9 +262,6 @@ struct UnitDependencyTests {
         case .recipeIngredient:
             let ingredient = RecipieIngredient(item: item, unit: unit, quantity: 3)
             context.insert(Recipie(name: "Apple dish", ingredients: [ingredient]))
-        case .savedMealPortion:
-            let portion = MealComponent(ingredient: item, unit: unit, quantity: 3)
-            context.insert(Meal(name: "Apple meal", mealType: .lunch, components: [portion]))
         case .plannedMealPortion:
             let portion = MealComponent(ingredient: item, unit: unit, quantity: 3)
             context.insert(PlannedMeal(mealType: .lunch, components: [portion]))

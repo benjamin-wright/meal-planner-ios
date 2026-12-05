@@ -9,7 +9,6 @@ struct FlowDestination: View {
     @Query(sort: \Item.category.order) private var items: [Item]
     @Query(sort: \Unit.name) private var units: [Unit]
     @Query private var recipies: [Recipie]
-    @Query private var meals: [Meal]
 
     var body: some View {
         switch route {
@@ -21,8 +20,6 @@ struct FlowDestination: View {
             ItemsView()
         case .recipies:
             RecipiesView()
-        case .meals:
-            MealsView()
         case .newPlannedMeal(let mealType, let day):
             PlannedMealEdit(mealType: mealType, day: day)
         case .editPlannedMeal(let id):
@@ -96,26 +93,12 @@ struct FlowDestination: View {
                     router.complete(session, with: $0)
                 }
             }
-        case .mealPicker(let session, let mealType):
-            MealPicker(meals: meals, selectedID: session.initialValue, initialMealType: mealType) {
-                router.complete(session, with: $0)
-            }
         case .mealDiscovery(let session, let mealType, let plannedMealID):
             MealDiscoveryPicker(
                 mealType: mealType, plannedMealID: plannedMealID,
                 currentDraft: session.initialValue ?? PlannedMealDraft()
             ) {
                 router.complete(session, with: $0)
-            }
-        case .newMeal(let mealType):
-            MealEdit(mealType: mealType)
-        case .newMealDraft(let draft):
-            MealEdit(draft: draft)
-        case .editMeal(let id):
-            if let meal = meals.first(where: { $0.id == id }) {
-                MealEdit(id: id, mealType: meal.mealType)
-            } else {
-                ContentUnavailableView("Meal Not Found", systemImage: "exclamationmark.triangle")
             }
         case .creation(let screen, let session):
             creation(screen) { router.complete(session, with: $0) }
@@ -133,8 +116,6 @@ struct FlowDestination: View {
             UnitEdit(type: type, allowsTypeChange: allowsTypeChange, onCreate: onCreate)
         case .recipe:
             RecipieEdit(onCreate: onCreate)
-        case .meal(let mealType):
-            MealEdit(mealType: mealType, onCreate: onCreate)
         }
     }
 }

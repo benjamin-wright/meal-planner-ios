@@ -6,45 +6,29 @@ import Testing
 @MainActor
 struct MealRoleTests {
     @Test(arguments: [MealComponentKind.recipe, .readymeal])
-    func catalogueSourcesHaveIndependentRolesInSavedAndPlannedMeals(kind: MealComponentKind) throws {
+    func catalogueSourcesHaveIndependentRolesInDifferentPlannedMeals(kind: MealComponentKind) throws {
         let fixture = try makeFixture()
         let context = fixture.context
         let source = source(for: kind, in: fixture)
-        let savedStore = MealStore(context: context)
         let plannedStore = PlannedMealStore(context: context)
-        let first = try saveMeal("Starter meal", type: .lunch, components: [
+        let firstPlan = try savePlan(type: .dinner, day: .saturday, components: [
             MealComponentDraft(source: source, course: .starter)
         ], in: context)
-        let second = try saveMeal("Side meal", type: .breakfast, components: [
+        let secondPlan = try savePlan(type: .lunch, components: [
             MealComponentDraft(source: source, course: .side)
         ], in: context)
-        try plannedStore.save(PlannedMealDraft(meal: first), id: nil, mealType: .dinner,
-                              day: .saturday)
-        try plannedStore.save(PlannedMealDraft(meal: second), id: nil, mealType: .lunch,
-                              day: nil)
-        let plans = try context.fetch(FetchDescriptor<PlannedMeal>())
-        let firstPlan = try #require(plans.first { $0.mealTypeEnum == .dinner && $0.dayEnum == .saturday })
-        let secondPlan = try #require(plans.first { $0.mealTypeEnum == .lunch && $0.dayEnum == nil })
 
-        var firstDraft = try savedStore.draft(id: first.id)
-        firstDraft.components[0].course = .main
-        try savedStore.save(firstDraft, id: first.id)
         var plannedDraft = try plannedStore.draft(id: firstPlan.id)
         plannedDraft.components[0].course = .dessert
         try plannedStore.save(plannedDraft, id: firstPlan.id, mealType: .dinner, day: .saturday)
 
         let verification = ModelContext(context.container)
-        let persistedFirst = try #require(verification.fetch(Meal.descriptor(id: first.id)).first)
-        let persistedSecond = try #require(verification.fetch(Meal.descriptor(id: second.id)).first)
         let persistedFirstPlan = try #require(verification.fetch(PlannedMeal.descriptor(id: firstPlan.id)).first)
         let persistedSecondPlan = try #require(verification.fetch(PlannedMeal.descriptor(id: secondPlan.id)).first)
-        #expect(persistedFirst.components.first?.courseEnum == .main)
-        #expect(persistedSecond.components.first?.courseEnum == .side)
         #expect(persistedFirstPlan.components.first?.courseEnum == .dessert)
         #expect(persistedSecondPlan.components.first?.courseEnum == .side)
-        let rows = [persistedFirst, persistedSecond].flatMap(\.components)
-            + [persistedFirstPlan, persistedSecondPlan].flatMap(\.components)
-        #expect(Set(rows.map(\.id)).count == 4)
+        let rows = [persistedFirstPlan, persistedSecondPlan].flatMap(\.components)
+        #expect(Set(rows.map(\.id)).count == 2)
         #expect(rows.allSatisfy { $0.source == source && $0.quantity == nil && $0.unit == nil })
 
         let recipe = try #require(verification.fetch(Recipie.descriptor(id: fixture.recipe.id)).first)
@@ -59,40 +43,34 @@ struct MealRoleTests {
         #expect(readymeal.readymealData?.time == 5)
     }
 
-    @Test func savingAndPlanningAllSourcesCopiesRolesWithIndependentComponentIDs() throws {
+    @Test func copyingAllSourcesIntoAnotherPlanCopiesRolesWithIndependentComponentIDs() throws {
         let fixture = try makeFixture()
         let context = fixture.context
-        let savedStore = MealStore(context: context)
         let plannedStore = PlannedMealStore(context: context)
-        let original = try saveMeal("Reusable lunch", type: .lunch,
-                                    components: allSources(fixture), in: context)
-        let planDraft = PlannedMealDraft(meal: original)
-        try plannedStore.save(planDraft, id: nil, mealType: .lunch, day: nil)
-        let planned = try #require(context.fetch(FetchDescriptor<PlannedMeal>()).first)
-        var copiedDraft = MealDraft(plannedMeal: try plannedStore.draft(id: planned.id), mealType: .breakfast)
-        copiedDraft.name = "Copied breakfast"
-        try savedStore.save(copiedDraft, id: nil)
-        let copied = try #require(context.fetch(FetchDescriptor<Meal>()).first { $0.name == copiedDraft.name })
-        let groups = [original.components, planned.components, copied.components]
+        let original = try savePlan(type: .lunch, components: allSources(fixture), in: context)
+        let copyDraft = PlannedMealDraft(
+            components: try plannedStore.draft(id: original.id).components.map { MealComponentDraft(copying: $0) }
+        )
+        try plannedStore.save(copyDraft, id: nil, mealType: .breakfast, day: nil)
+        let copied = try #require(context.fetch(FetchDescriptor<PlannedMeal>()).first { $0.mealTypeEnum == .breakfast })
+        let groups = [original.components, copied.components]
         #expect(groups.allSatisfy { $0.count == 3 })
-        #expect(Set(groups.flatMap { $0 }.map(\.id)).count == 9)
+        #expect(Set(groups.flatMap { $0 }.map(\.id)).count == 6)
         let originalRoles = Dictionary(uniqueKeysWithValues: original.components.map { ($0.source, $0.courseEnum) })
         for group in groups {
             #expect(Dictionary(uniqueKeysWithValues: group.map { ($0.source, $0.courseEnum) }) == originalRoles)
             #expect(group.first { $0.kindEnum == .ingredient }?.quantity == 0.5)
         }
 
-        var editedCopy = try savedStore.draft(id: copied.id)
+        var editedCopy = try plannedStore.draft(id: copied.id)
         for index in editedCopy.components.indices {
             editedCopy.components[index].course = .dessert
         }
-        try savedStore.save(editedCopy, id: copied.id)
+        try plannedStore.save(editedCopy, id: copied.id, mealType: .breakfast, day: nil)
         let verification = ModelContext(context.container)
-        let persistedOriginal = try #require(verification.fetch(Meal.descriptor(id: original.id)).first)
-        let persistedPlan = try #require(verification.fetch(PlannedMeal.descriptor(id: planned.id)).first)
-        let persistedCopy = try #require(verification.fetch(Meal.descriptor(id: copied.id)).first)
+        let persistedOriginal = try #require(verification.fetch(PlannedMeal.descriptor(id: original.id)).first)
+        let persistedCopy = try #require(verification.fetch(PlannedMeal.descriptor(id: copied.id)).first)
         #expect(Dictionary(uniqueKeysWithValues: persistedOriginal.components.map { ($0.source, $0.courseEnum) }) == originalRoles)
-        #expect(Dictionary(uniqueKeysWithValues: persistedPlan.components.map { ($0.source, $0.courseEnum) }) == originalRoles)
         #expect(persistedCopy.components.allSatisfy { $0.courseEnum == .dessert })
     }
 
@@ -100,12 +78,9 @@ struct MealRoleTests {
     func deletingACatalogueSourceRemovesOnlyItsComponents(kind: MealComponentKind) throws {
         let fixture = try makeFixture()
         let context = fixture.context
-        let saved = try saveMeal("Mixed lunch", type: .lunch, components: allSources(fixture), in: context)
-        try PlannedMealStore(context: context).save(PlannedMealDraft(meal: saved), id: nil,
-                                                    mealType: .lunch, day: nil)
-        let planned = try #require(context.fetch(FetchDescriptor<PlannedMeal>()).first)
+        let planned = try savePlan(type: .lunch, components: allSources(fixture), in: context)
         let deletedSource = source(for: kind, in: fixture)
-        let expectedIDs = Set((saved.components + planned.components)
+        let expectedIDs = Set(planned.components
             .filter { $0.source != deletedSource }.map(\.id))
         if kind == .recipe {
             try RecipieStore(context: context).delete(id: fixture.recipe.id)
@@ -114,10 +89,8 @@ struct MealRoleTests {
         }
 
         let verification = ModelContext(context.container)
-        let persistedSaved = try #require(verification.fetch(Meal.descriptor(id: saved.id)).first)
         let persistedPlan = try #require(verification.fetch(PlannedMeal.descriptor(id: planned.id)).first)
         let remaining = try verification.fetch(FetchDescriptor<MealComponent>())
-        #expect(persistedSaved.components.count == 2)
         #expect(persistedPlan.components.count == 2)
         #expect(Set(remaining.map(\.id)) == expectedIDs)
         #expect(remaining.allSatisfy { $0.source != nil && $0.source != deletedSource })
@@ -136,27 +109,19 @@ struct MealRoleTests {
         let fixture = try makeFixture()
         let context = fixture.context
         let source = source(for: kind, in: fixture)
-        let savedStore = MealStore(context: context)
         let plannedStore = PlannedMealStore(context: context)
-        let saved = try saveMeal("Valid meal", type: .lunch, components: [
+        let planned = try savePlan(type: .lunch, components: [
             MealComponentDraft(source: source, course: .starter)
         ], in: context)
-        try plannedStore.save(PlannedMealDraft(meal: saved), id: nil, mealType: .lunch, day: nil)
-        let planned = try #require(context.fetch(FetchDescriptor<PlannedMeal>()).first)
         let malformedFields: [(quantity: Double?, unitID: UUID?)] = [
             (1, nil), (nil, fixture.count.id), (1, fixture.count.id)
         ]
         for fields in malformedFields {
-            var invalidSaved = try savedStore.draft(id: saved.id)
-            invalidSaved.components[0].quantity = fields.quantity
-            invalidSaved.components[0].unitID = fields.unitID
-            invalidSaved.components[0].course = .dessert
-            #expect(!invalidSaved.components[0].hasValidPortion)
-            #expect(throws: MealStore.Error.self) { try savedStore.save(invalidSaved, id: saved.id) }
             var invalidPlan = try plannedStore.draft(id: planned.id)
             invalidPlan.components[0].quantity = fields.quantity
             invalidPlan.components[0].unitID = fields.unitID
             invalidPlan.components[0].course = .dessert
+            #expect(!invalidPlan.components[0].hasValidPortion)
             #expect(throws: PlannedMealStore.Error.self) {
                 try plannedStore.save(invalidPlan, id: planned.id, mealType: .lunch, day: nil)
             }
@@ -164,19 +129,17 @@ struct MealRoleTests {
         }
         let verification = ModelContext(context.container)
         let rows = try verification.fetch(FetchDescriptor<MealComponent>())
-        #expect(rows.count == 2)
+        #expect(rows.count == 1)
         #expect(rows.allSatisfy { $0.courseEnum == .starter && $0.quantity == nil && $0.unit == nil })
     }
 
-    @Test func readymealKindIsProtectedUntilEverySavedAndPlannedOccurrenceIsRemoved() throws {
+    @Test func readymealKindIsProtectedUntilEveryPlannedOccurrenceIsRemoved() throws {
         let fixture = try makeFixture()
         let context = fixture.context
-        let saved = try saveMeal("Packaged lunch", type: .lunch, components: [
+        let plannedStore = PlannedMealStore(context: context)
+        let planned = try savePlan(type: .lunch, components: [
             MealComponentDraft(source: .readymeal(fixture.readymeal.id), course: .side)
         ], in: context)
-        let plannedStore = PlannedMealStore(context: context)
-        try plannedStore.save(PlannedMealDraft(meal: saved), id: nil, mealType: .lunch, day: nil)
-        let planned = try #require(context.fetch(FetchDescriptor<PlannedMeal>()).first)
         let itemStore = ItemStore(context: context)
         var detailEdit = try itemStore.draft(id: fixture.readymeal.id)
         detailEdit.name = "Renamed pasta pot"
@@ -189,9 +152,7 @@ struct MealRoleTests {
             #expect(throws: ItemStore.Error.self) { try itemStore.save(invalid, id: fixture.readymeal.id) }
             #expect(!context.hasChanges)
         }
-        #expect(saved.components.first?.courseEnum == .side)
         #expect(planned.components.first?.courseEnum == .side)
-        try MealStore(context: context).delete(ids: [saved.id])
         var changedKind = detailEdit
         changedKind.kind = .ingredient
         #expect(throws: ItemStore.Error.self) { try itemStore.save(changedKind, id: fixture.readymeal.id) }
@@ -221,14 +182,14 @@ struct MealRoleTests {
         ]
     }
 
-    private func saveMeal(
-        _ name: String, type: MealType, components: [MealComponentDraft], in context: ModelContext
-    ) throws -> Meal {
-        var draft = MealDraft(mealType: type)
-        draft.name = name
-        draft.components = components
-        try MealStore(context: context).save(draft, id: nil)
-        return try #require(context.fetch(FetchDescriptor<Meal>()).first { $0.name == name })
+    private func savePlan(
+        type: MealType, day: Day? = nil, components: [MealComponentDraft], in context: ModelContext
+    ) throws -> PlannedMeal {
+        let existingIDs = Set(try context.fetch(FetchDescriptor<PlannedMeal>()).map(\.id))
+        try PlannedMealStore(context: context).save(
+            PlannedMealDraft(components: components), id: nil, mealType: type, day: day
+        )
+        return try #require(context.fetch(FetchDescriptor<PlannedMeal>()).first { !existingIDs.contains($0.id) })
     }
 
     private func makeFixture() throws -> Fixture {

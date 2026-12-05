@@ -9,7 +9,6 @@ struct MealDiscoveryPicker: View {
     @Query private var recipes: [Recipie]
     @Query private var items: [Item]
     @Query private var units: [Unit]
-    @Query private var meals: [Meal]
     @Query private var history: [MealHistory]
     @Query private var plannedMeals: [PlannedMeal]
 
@@ -30,9 +29,9 @@ struct MealDiscoveryPicker: View {
         }
         var detail: String {
             switch self {
-            case .name: "Find a saved meal, a recent combination, or a recipe."
+            case .name: "Find a recipe to build the meal around."
             case .ingredient: "Start with ingredients you want to use."
-            case .suggest: "A quick option, shared ingredients, or something different."
+            case .suggest: "A quick recipe, shared ingredients, or something different."
             }
         }
     }
@@ -43,16 +42,18 @@ struct MealDiscoveryPicker: View {
     @State private var browseType: MealType?
     @State private var filter = MealDiscovery.Filter()
     @State private var suggestions: [MealDiscovery.Suggestion] = []
-    @State private var seenSuggestions: Set<String> = []
+    @State private var seenSuggestions: Set<UUID> = []
     @State private var hasMore = false
     @State private var hasLoadedSuggestions = false
     @State private var preview: MealDiscovery.Candidate?
+    @State private var main: MealDiscovery.Candidate?
+    @State private var sides: [MealComponentDraft] = []
     @FocusState private var searchFocused: Bool
 
     private var discovery: MealDiscovery {
         MealDiscovery(
             recipes: recipes, items: items, units: units,
-            savedMeals: meals, history: history, plannedMeals: plannedMeals,
+            history: history, plannedMeals: plannedMeals,
             excludingPlannedMealID: plannedMealID, currentComponents: currentDraft.components
         )
     }
@@ -88,32 +89,38 @@ struct MealDiscoveryPicker: View {
             Section {
                 Text("\(mealType.label) for \(currentDraft.servings)")
                     .font(.subheadline).foregroundStyle(.secondary)
-                if let mode {
+                if let mode, main == nil {
                     Text(mode.detail).font(.subheadline)
                 }
             }
-            switch mode {
-            case nil: routes
-            case .name: nameResults
-            case .ingredient: ingredientResults
-            case .suggest: suggestionResults
+            if let main {
+                sidesStep(for: main)
+            } else {
+                switch mode {
+                case nil: routes
+                case .name: nameResults
+                case .ingredient: ingredientResults
+                case .suggest: suggestionResults
+                }
             }
         }
-        .navigationTitle(mode?.rawValue ?? "Choose a meal")
-        .navigationBarBackButtonHidden(mode != nil)
+        .navigationTitle(main != nil ? "Add sides" : mode?.rawValue ?? "Choose a recipe")
+        .navigationBarBackButtonHidden(mode != nil || main != nil)
         .toolbar {
-            if mode != nil {
+            if mode != nil || main != nil {
                 ToolbarItem(placement: .topBarLeading) {
                     Button {
                         searchFocused = false
-                        mode = nil
+                        if main != nil { main = nil; sides = [] } else { mode = nil }
                     } label: { Label("Ways to choose", systemImage: "chevron.left") }
                     .accessibilityIdentifier("mealDiscoveryBack")
                 }
             }
-            ToolbarItem(placement: .topBarTrailing) {
-                Button("New meal", systemImage: "plus") { createMeal() }
-                    .accessibilityIdentifier("createDiscoveryMeal")
+            if main == nil {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("New recipe", systemImage: "plus") { createRecipe() }
+                        .accessibilityIdentifier("createDiscoveryRecipe")
+                }
             }
         }
         .sheet(item: $preview) { candidate in
@@ -121,7 +128,7 @@ struct MealDiscoveryPicker: View {
                 MealChoicePreview(candidate: candidate, recipes: recipes, items: items,
                                   units: units, servings: currentDraft.servings) {
                     preview = nil
-                    select(candidate)
+                    choose(candidate)
                 }
                 .background { AppGlassBackground() }
             }
@@ -161,7 +168,7 @@ struct MealDiscoveryPicker: View {
     private var nameResults: some View {
         Group {
             Section {
-                Picker("Browse meals for", selection: Binding(
+                Picker("Browse recipes for", selection: Binding(
                     get: { browseType ?? mealType }, set: { browseType = $0 }
                 )) {
                     ForEach(MealType.allCases) { Text($0.label).tag($0) }
@@ -169,7 +176,7 @@ struct MealDiscoveryPicker: View {
                 .pickerStyle(.menu)
                 .accessibilityIdentifier("discoveryMealType")
                 .accessibilityValue((browseType ?? mealType).label)
-                TextField("Search meal or recipe names", text: $nameSearch)
+                TextField("Search recipe names", text: $nameSearch)
                     .focused($searchFocused).autocorrectionDisabled()
                     .accessibilityIdentifier("mealNameSearch")
             }
@@ -201,10 +208,10 @@ struct MealDiscoveryPicker: View {
                         .font(.footnote).foregroundStyle(.secondary)
                 }
             } header: { Text("Choose ingredients") }
-              footer: { Text("Meals must contain every selected ingredient, in any of their dishes.") }
+              footer: { Text("Recipes must contain every selected ingredient.") }
             filterControls
             if filter.ingredientIDs.isEmpty {
-                Section { Text("Choose an ingredient above to see meal ideas.").foregroundStyle(.secondary) }
+                Section { Text("Choose an ingredient above to see recipe ideas.").foregroundStyle(.secondary) }
             } else {
                 candidateList(discovery.candidates(for: mealType, filter: filter))
             }
@@ -224,13 +231,13 @@ struct MealDiscoveryPicker: View {
                     ForEach(suggestions) { suggestion in
                         choiceRow(suggestion.candidate, reason: suggestion.title, detail: suggestion.detail)
                     }
-                } header: { Text("Ideas for \(mealType.label.lowercased())") }
+                } header: { Text("Mains for \(mealType.label.lowercased())") }
             }
             Section {
                 Button("Show more") { refreshSuggestions(reset: false) }
                     .disabled(!hasMore).accessibilityIdentifier("moreMealSuggestions")
                 if !hasMore && !suggestions.isEmpty {
-                    Text("You’ve seen all matching meal ideas.").font(.footnote).foregroundStyle(.secondary)
+                    Text("You’ve seen all matching recipe ideas.").font(.footnote).foregroundStyle(.secondary)
                     Button("Start again") { refreshSuggestions(reset: true) }
                 }
             }
@@ -271,7 +278,7 @@ struct MealDiscoveryPicker: View {
             }
         } header: { Text("Filters") }
           footer: {
-              Text("Applies to all dishes. Pescatarian allows fish and vegetarian dishes, with no meat. Time adds the recorded cooking times; dietary filters use ingredient labels.")
+              Text("Pescatarian allows fish and vegetarian recipes, with no meat. Time is the recorded cooking time; dietary filters use ingredient labels.")
           }
     }
 
@@ -297,14 +304,14 @@ struct MealDiscoveryPicker: View {
         } else {
             Section {
                 ForEach(candidates) { choiceRow($0) }
-            } header: { Text("\(candidates.count) meal ideas · A–Z") }
+            } header: { Text("\(candidates.count) recipe ideas · A–Z") }
         }
     }
 
     private var emptyResults: some View {
         Section {
-            ContentUnavailableView("No matching meal ideas", systemImage: "fork.knife",
-                                   description: Text("Try fewer filters, another ingredient, or create a meal."))
+            ContentUnavailableView("No matching recipes", systemImage: "fork.knife",
+                                   description: Text("Try fewer filters, another ingredient, or create a recipe."))
         }
     }
 
@@ -312,23 +319,22 @@ struct MealDiscoveryPicker: View {
         VStack(alignment: .leading, spacing: 8) {
             if let reason { Text(reason).font(.subheadline.weight(.semibold)).foregroundStyle(.tint) }
             Text(candidate.name).font(.headline)
-            Text(candidate.originLabel).font(.caption).foregroundStyle(.secondary)
             if let minutes = candidate.estimatedMinutes {
-                Text("\(minutes) min total cooking time").font(.subheadline).foregroundStyle(.secondary)
+                Text("\(minutes) min cooking time").font(.subheadline).foregroundStyle(.secondary)
             }
             if let detail { Text(detail).font(.subheadline) }
             if let note = candidate.roleNote { Text(note).font(.subheadline).foregroundStyle(.secondary) }
             HStack {
                 Button("Preview") { searchFocused = false; preview = candidate }
-                    .accessibilityIdentifier("previewMeal-\(candidate.name)")
+                    .accessibilityIdentifier("previewRecipe-\(candidate.name)")
                 Spacer()
-                Button("Use meal", systemImage: "plus") { select(candidate) }
-                    .accessibilityIdentifier("useMeal-\(candidate.name)")
+                Button("Choose", systemImage: "plus") { choose(candidate) }
+                    .accessibilityIdentifier("useRecipe-\(candidate.name)")
             }.buttonStyle(.borderless)
         }
         .padding(.vertical, 6)
         .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("mealChoice-\(candidate.name)")
+        .accessibilityIdentifier("recipeChoice-\(candidate.name)")
     }
 
     private func refreshSuggestions(reset: Bool) {
@@ -340,19 +346,91 @@ struct MealDiscoveryPicker: View {
         hasLoadedSuggestions = true
     }
 
-    private func select(_ candidate: MealDiscovery.Candidate) {
+    private func choose(_ candidate: MealDiscovery.Candidate) {
         searchFocused = false
-        onSelect(PlannedMealDraft(components: candidate.components.map { MealComponentDraft(copying: $0) },
-                                  servings: currentDraft.servings))
+        sides = []
+        main = candidate
     }
 
-    private func createMeal() {
+    private func commit(_ candidate: MealDiscovery.Candidate, sides: [MealComponentDraft]) {
+        onSelect(PlannedMealDraft(
+            components: ([candidate.component] + sides).map { MealComponentDraft(copying: $0) },
+            servings: currentDraft.servings
+        ))
+    }
+
+    private func createRecipe() {
         searchFocused = false
-        router.showCreation(.meal(browseType ?? mealType)) { id in
-            guard let meal = try? context.fetch(Meal.descriptor(id: id)).first else { return }
-            var selection = PlannedMealDraft(meal: meal)
-            selection.servings = currentDraft.servings
-            onSelect(selection)
+        router.showCreation(.recipe) { id in
+            guard let recipe = try? context.fetch(FetchDescriptor<Recipie>(predicate: #Predicate { $0.id == id })).first
+            else { return }
+            choose(MealDiscovery.Candidate(
+                recipeID: recipe.id, name: recipe.name, servings: recipe.serves, roleNote: nil,
+                ingredientIDs: [], estimatedMinutes: nil, isVegetarian: false,
+                isPescetarian: false, isGlutenFree: false, rank: 0
+            ))
+        }
+    }
+
+    private func sidesStep(for main: MealDiscovery.Candidate) -> some View {
+        let suggested = discovery.sideSuggestions(for: main.recipeID)
+        let suggestedSources = Set(suggested.map(\.component.source))
+        let browsed = sides.filter { !suggestedSources.contains($0.source) }
+        return Group {
+            Section {
+                Text(main.name).font(.headline)
+                Text("Main for \(mealType.label.lowercased())").font(.subheadline).foregroundStyle(.secondary)
+            }
+            Section {
+                if suggested.isEmpty {
+                    Text("No recent pairings for this recipe yet.").foregroundStyle(.secondary)
+                }
+                ForEach(suggested) { suggestion in
+                    let isOn = sides.contains { $0.source == suggestion.component.source }
+                    Button {
+                        if isOn { sides.removeAll { $0.source == suggestion.component.source } }
+                        else { sides.append(suggestion.component) }
+                    } label: {
+                        HStack {
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(suggestion.name).font(.headline)
+                                Text("\(suggestion.component.course.label) · served \(suggestion.count) \(suggestion.count == 1 ? "time" : "times")")
+                                    .font(.caption).foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            Image(systemName: isOn ? "checkmark.circle.fill" : "circle")
+                                .foregroundStyle(isOn ? Color.accentColor : .secondary)
+                        }
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityAddTraits(isOn ? .isSelected : [])
+                    .accessibilityIdentifier("suggestedSide-\(suggestion.name)")
+                }
+            } header: { Text("Often served with") }
+            if !browsed.isEmpty {
+                Section("Added") {
+                    ForEach(browsed) { component in
+                        MealComponentRow(component: component, recipies: recipes, items: items, units: units)
+                    }
+                    .onDelete { offsets in
+                        let removed = Set(offsets.map { browsed[$0].id })
+                        sides.removeAll { removed.contains($0.id) }
+                    }
+                }
+            }
+            Section {
+                Button("Browse all recipes", systemImage: "magnifyingglass") {
+                    router.showDishPicker(initialCourse: .side) { sides.append($0) }
+                }
+                .accessibilityIdentifier("browseSides")
+                Button(sides.isEmpty ? "Add to plan" : "Add to plan with \(sides.count) \(sides.count == 1 ? "side" : "sides")",
+                       systemImage: "plus") { commit(main, sides: sides) }
+                    .accessibilityIdentifier("confirmMealChoice")
+                if !sides.isEmpty {
+                    Button("Skip sides") { commit(main, sides: []) }
+                        .accessibilityIdentifier("skipSides")
+                }
+            } footer: { Text("You can change dishes, courses, and portions before saving your plan.") }
         }
     }
 }
@@ -367,39 +445,19 @@ private struct MealChoicePreview: View {
     let onSelect: () -> Void
 
     var body: some View {
-        GlassList {
-            Section {
-                Text(candidate.name).font(.title2)
-                Text("For \(servings) people · \(candidate.originLabel)").foregroundStyle(.secondary)
-                if let note = candidate.roleNote { Text(note) }
+        Group {
+            if let recipe = recipes.first(where: { $0.id == candidate.recipeID }) {
+                RecipePreview(recipe: recipe, component: candidate.component, servings: servings, items: items, units: units)
+            } else {
+                ContentUnavailableView("Recipe Not Found", systemImage: "exclamationmark.triangle")
             }
-            ForEach(CourseType.allCases) { course in
-                let components = candidate.components.filter { $0.course == course }
-                if !components.isEmpty {
-                    Section(course.label) {
-                        ForEach(components) { component in
-                            if case .recipe(let id) = component.source,
-                               let recipe = recipes.first(where: { $0.id == id }) {
-                                NavigationLink {
-                                    RecipePreview(recipe: recipe, component: component, servings: servings, items: items, units: units)
-                                        .background { AppGlassBackground() }
-                                } label: {
-                                    MealComponentRow(component: component, recipies: recipes, items: items, units: units)
-                                }
-                            } else {
-                                MealComponentRow(component: component, recipies: recipes, items: items, units: units)
-                            }
-                        }
-                    }
-                }
-            }
-            Section {
-                Button("Use this meal", systemImage: "plus", action: onSelect)
-                    .accessibilityIdentifier("usePreviewedMeal")
-            } footer: { Text("You can change dishes, courses, and portions before saving your plan.") }
         }
-        .navigationTitle("Meal preview")
-        .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
+        .toolbar {
+            ToolbarItem(placement: .cancellationAction) { Button("Done") { dismiss() } }
+            ToolbarItem(placement: .confirmationAction) {
+                Button("Choose", action: onSelect).accessibilityIdentifier("usePreviewedRecipe")
+            }
+        }
     }
 }
 

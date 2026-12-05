@@ -17,7 +17,7 @@ class Models {
 
     static let schema = Schema([
         Category.self, Unit.self, AppSettings.self, Item.self, Recipie.self,
-        MealComponent.self, Meal.self, PlannedMeal.self, MealHistory.self, PlannedMiscEntry.self,
+        MealComponent.self, PlannedMeal.self, MealHistory.self, PlannedMiscEntry.self,
         ShoppingListEntry.self, SavedNameMigrationRecord.self,
     ])
     
@@ -45,7 +45,6 @@ class Models {
             try Models.clear(PlannedMiscEntry.self, context)
             try Models.clear(MealHistory.self, context)
             try Models.clear(PlannedMeal.self, context)
-            try Models.clear(Meal.self, context)
             try Models.clear(MealComponent.self, context)
             try Models.clear(Recipie.self, context)
             try Models.clear(Item.self, context)
@@ -277,62 +276,36 @@ class Models {
         context.insert(breakfastLoaf)
         context.insert(appleCrumble)
         
-        let roastChickenMeal = Meal(
-            name: "Roast Chicken Dinner",
+        let plannedBreakfast = PlannedMeal(
+            mealType: .breakfast,
+            sortOrder: 0,
+            servings: 2,
+            components: [
+                MealComponent(recipe: breakfastLoaf, course: .main),
+                MealComponent(readymeal: fruitPot, course: .side),
+            ]
+        )
+        let plannedLunch = PlannedMeal(
+            mealType: .lunch,
+            sortOrder: 0,
+            servings: 2,
+            components: [MealComponent(recipe: salmonSalad, course: .main)]
+        )
+        let saturdayDinner = PlannedMeal(
             mealType: .dinner,
+            day: .saturday,
+            servings: 4,
             components: [
                 MealComponent(recipe: roastChicken, course: .main),
                 MealComponent(recipe: mashedPotatoes, course: .side),
                 MealComponent(recipe: appleCrumble, course: .dessert),
             ]
         )
-        let salmonLunch = Meal(
-            name: "Salmon Lunch",
-            mealType: .lunch,
-            components: [MealComponent(recipe: salmonSalad, course: .main)]
-        )
-        let breakfast = Meal(
-            name: "Breakfast",
-            mealType: .breakfast,
-            components: [
-                MealComponent(recipe: breakfastLoaf, course: .main),
-                MealComponent(readymeal: fruitPot, course: .side),
-            ]
-        )
-        let quickDinner = Meal(
-            name: "Quick Dinner",
-            mealType: .dinner,
-            components: [MealComponent(readymeal: pastaPot, course: .main)]
-        )
-        
-        context.insert(roastChickenMeal)
-        context.insert(salmonLunch)
-        context.insert(breakfast)
-        context.insert(quickDinner)
-
-        let plannedBreakfast = PlannedMeal(
-            mealType: .breakfast,
-            sortOrder: 0,
-            servings: 2,
-            components: breakfast.orderedComponents.map { MealComponent(copying: $0) }
-        )
-        let plannedLunch = PlannedMeal(
-            mealType: .lunch,
-            sortOrder: 0,
-            servings: 2,
-            components: salmonLunch.orderedComponents.map { MealComponent(copying: $0) }
-        )
-        let saturdayDinner = PlannedMeal(
-            mealType: .dinner,
-            day: .saturday,
-            servings: 4,
-            components: roastChickenMeal.orderedComponents.map { MealComponent(copying: $0) }
-        )
         let sundayDinner = PlannedMeal(
             mealType: .dinner,
             day: .sunday,
             servings: 2,
-            components: quickDinner.orderedComponents.map { MealComponent(copying: $0) }
+            components: [MealComponent(readymeal: pastaPot, course: .main)]
         )
 
         context.insert(plannedBreakfast)

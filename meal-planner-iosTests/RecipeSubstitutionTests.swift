@@ -71,25 +71,26 @@ struct RecipeSubstitutionTests {
         let context = fixture.context
         let modified = modifiedComponent(fixture)
         let untouched = MealComponentDraft(source: .recipe(fixture.recipe.id), course: .side)
-        var draft = mealDraft("Two versions", components: [modified, untouched])
-        let store = MealStore(context: context)
-        let id = try store.save(draft, id: nil)
+        var draft = PlannedMealDraft(components: [modified, untouched])
+        let store = PlannedMealStore(context: context)
+        try store.save(draft, id: nil, mealType: .lunch, day: nil)
+        let id = try #require(context.fetch(FetchDescriptor<PlannedMeal>()).first?.id)
 
         let verification = ModelContext(context.container)
         verification.autosaveEnabled = false
-        let meal = try #require(verification.fetch(Meal.descriptor(id: id)).first)
+        let meal = try #require(verification.fetch(PlannedMeal.descriptor(id: id)).first)
         #expect(meal.orderedComponents[0].ingredientOverrides == modified.ingredientOverrides)
         #expect(meal.orderedComponents[0].displayName == "Vegetable stew*")
         #expect(meal.orderedComponents[1].ingredientOverrides == nil)
         #expect(meal.orderedComponents[1].displayName == "Vegetable stew")
-        #expect(try MealStore(context: verification).draft(id: id).components == draft.components)
+        #expect(try PlannedMealStore(context: verification).draft(id: id).components == draft.components)
         #expect(MealComponentDraft(component: meal.orderedComponents[0]) == modified)
 
         draft.components[0].updateIngredient(
             RecipieIngredientDraft(ingredient: fixture.firstIngredient), in: fixture.recipe
         )
-        try store.save(draft, id: id)
-        let reset = try #require(ModelContext(context.container).fetch(Meal.descriptor(id: id)).first)
+        try store.save(draft, id: id, mealType: .lunch, day: nil)
+        let reset = try #require(ModelContext(context.container).fetch(PlannedMeal.descriptor(id: id)).first)
         #expect(reset.orderedComponents[0].id == modified.id)
         #expect(reset.orderedComponents[0].ingredientOverrides == nil)
         #expect(reset.orderedComponents[0].displayName == "Vegetable stew")
@@ -98,13 +99,13 @@ struct RecipeSubstitutionTests {
         #expect(fixture.firstIngredient.quantity == 100)
     }
 
-    @Test func mealCopiesPreserveOverridesButHaveIndependentComponentIdentities() throws {
+    @Test func plannedMealCopiesPreserveOverridesButHaveIndependentComponentIdentities() throws {
         let fixture = try Fixture()
         let context = fixture.context
-        let mealStore = MealStore(context: context)
-        let templateDraft = mealDraft("Substituted template", components: [modifiedComponent(fixture)])
-        let templateID = try mealStore.save(templateDraft, id: nil)
-        let template = try #require(context.fetch(Meal.descriptor(id: templateID)).first)
+        let plannedStore = PlannedMealStore(context: context)
+        let templateDraft = PlannedMealDraft(components: [modifiedComponent(fixture)])
+        try plannedStore.save(templateDraft, id: nil, mealType: .lunch, day: nil)
+        let template = try #require(context.fetch(FetchDescriptor<PlannedMeal>()).first)
         let component = try #require(template.components.first)
         let expected = templateDraft.components[0].ingredientOverrides
         let modelCopy = MealComponent(copying: component)
@@ -119,37 +120,32 @@ struct RecipeSubstitutionTests {
             #expect(copy.ingredientOverrides == expected)
         }
 
-        let firstDraft = PlannedMealDraft(meal: template)
-        let secondDraft = PlannedMealDraft(meal: template)
+        let firstDraft = PlannedMealDraft(components: templateDraft.components.map { MealComponentDraft(copying: $0) })
+        let secondDraft = PlannedMealDraft(components: templateDraft.components.map { MealComponentDraft(copying: $0) })
         #expect(firstDraft.components[0].id != component.id)
         #expect(firstDraft.components[0].id != secondDraft.components[0].id)
         #expect(firstDraft.components[0].ingredientOverrides == expected)
-        let plannedStore = PlannedMealStore(context: context)
         try plannedStore.save(firstDraft, id: nil, mealType: .lunch, day: nil)
         try plannedStore.save(secondDraft, id: nil, mealType: .lunch, day: nil)
-        let plans = try context.fetch(FetchDescriptor<PlannedMeal>()).sorted { $0.sortOrder < $1.sortOrder }
-        let first = try #require(plans.first)
-        let second = try #require(plans.last)
+        let plans = try context.fetch(FetchDescriptor<PlannedMeal>())
+        let first = try #require(plans.first { $0.components.first?.id == firstDraft.components[0].id })
+        let second = try #require(plans.first { $0.components.first?.id == secondDraft.components[0].id })
         var edited = try plannedStore.draft(id: first.id)
         #expect(edited.components == firstDraft.components)
         #expect(first.displayName == "Vegetable stew*")
         edited.components[0].ingredientOverrides[0].quantity = 0.5
         try plannedStore.save(edited, id: first.id, mealType: .lunch, day: nil)
-        var copiedMeal = MealDraft(plannedMeal: edited, mealType: .lunch)
-        copiedMeal.name = "Copied plan"
-        #expect(copiedMeal.components[0].id != edited.components[0].id)
-        #expect(copiedMeal.components[0].ingredientOverrides == edited.components[0].ingredientOverrides)
-        let copiedID = try mealStore.save(copiedMeal, id: nil)
+        let editedCopy = MealComponentDraft(copying: edited.components[0])
+        #expect(editedCopy.id != edited.components[0].id)
+        #expect(editedCopy.ingredientOverrides == edited.components[0].ingredientOverrides)
 
         let verification = ModelContext(context.container)
         let savedFirst = try #require(verification.fetch(PlannedMeal.descriptor(id: first.id)).first)
         let savedSecond = try #require(verification.fetch(PlannedMeal.descriptor(id: second.id)).first)
         #expect(savedFirst.components.first?.ingredientOverrides?.first?.quantity == 0.5)
         #expect(savedSecond.components.first?.ingredientOverrides == expected)
-        #expect(try verification.fetch(Meal.descriptor(id: templateID)).first?.components.first?
+        #expect(try verification.fetch(PlannedMeal.descriptor(id: template.id)).first?.components.first?
             .ingredientOverrides == expected)
-        #expect(try verification.fetch(Meal.descriptor(id: copiedID)).first?.components.first?
-            .ingredientOverrides == edited.components[0].ingredientOverrides)
 
         edited.components[0].updateIngredient(
             RecipieIngredientDraft(ingredient: fixture.firstIngredient), in: fixture.recipe
@@ -325,30 +321,19 @@ struct RecipeSubstitutionTests {
     // Exhaustive ingredient rules are covered by DomainFoundationTests. These
     // cases exercise missing references, model decoding and pre-save validation.
     @Test(arguments: [InvalidOverride.missingItem, .invalidUnitType, .nanQuantity])
-    func invalidOverridesCannotInsertOrMutateSavedOrPlannedMeals(invalid: InvalidOverride) throws {
+    func invalidOverridesCannotInsertOrMutatePlannedMeals(invalid: InvalidOverride) throws {
         let fixture = try Fixture()
         let context = fixture.context
         let bad = try invalidComponent(invalid, fixture: fixture)
-        let mealStore = MealStore(context: context)
         let plannedStore = PlannedMealStore(context: context)
-        let initial = mealDraft("Original meal", components: [modifiedComponent(fixture)])
-        let mealID = try mealStore.save(initial, id: nil)
-        let meal = try #require(context.fetch(Meal.descriptor(id: mealID)).first)
-        try plannedStore.save(PlannedMealDraft(meal: meal), id: nil, mealType: .lunch, day: nil)
+        try plannedStore.save(PlannedMealDraft(components: [modifiedComponent(fixture)]),
+                              id: nil, mealType: .lunch, day: nil)
         let planned = try #require(context.fetch(FetchDescriptor<PlannedMeal>()).first)
         let originalPlan = try plannedStore.draft(id: planned.id)
-        let newMeal = mealDraft("Rejected meal", components: [modifiedComponent(fixture), bad], type: .dinner)
-        #expect(throws: MealStore.Error.self) { try mealStore.save(newMeal, id: nil) }
         #expect(throws: PlannedMealStore.Error.self) {
-            try plannedStore.save(PlannedMealDraft(components: newMeal.components),
+            try plannedStore.save(PlannedMealDraft(components: [modifiedComponent(fixture), bad]),
                                   id: nil, mealType: .dinner, day: .monday)
         }
-        var changed = initial
-        changed.name = "Changed name"
-        changed.mealType = .dinner
-        changed.components[0].ingredientOverrides[0].quantity = 0.9
-        changed.components.append(bad)
-        #expect(throws: MealStore.Error.self) { try mealStore.save(changed, id: mealID) }
         var changedPlan = originalPlan
         changedPlan.servings = 9
         changedPlan.components[0].ingredientOverrides[0].quantity = 0.9
@@ -358,13 +343,8 @@ struct RecipeSubstitutionTests {
         }
         #expect(!context.hasChanges)
         for verification in [context, ModelContext(context.container)] {
-            #expect(try verification.fetch(FetchDescriptor<Meal>()).count == 1)
             #expect(try verification.fetch(FetchDescriptor<PlannedMeal>()).count == 1)
-            #expect(try verification.fetch(FetchDescriptor<MealComponent>()).count == 2)
-            let savedMeal = try MealStore(context: verification).draft(id: mealID)
-            #expect(savedMeal.name == initial.name)
-            #expect(savedMeal.mealType == initial.mealType)
-            #expect(savedMeal.components == initial.components)
+            #expect(try verification.fetch(FetchDescriptor<MealComponent>()).count == 1)
             let savedPlan = try #require(verification.fetch(PlannedMeal.descriptor(id: planned.id)).first)
             #expect(savedPlan.servings == 2)
             #expect(savedPlan.mealTypeEnum == .lunch)
@@ -391,10 +371,6 @@ struct RecipeSubstitutionTests {
         }
         component.ingredientOverrides = modifiedComponent(fixture).ingredientOverrides
         #expect(!component.hasValidPortion)
-        let meal = mealDraft("Invalid substitution", components: [component])
-        #expect(throws: MealStore.Error.self) {
-            try MealStore(context: fixture.context).save(meal, id: nil)
-        }
         #expect(throws: PlannedMealStore.Error.self) {
             try PlannedMealStore(context: fixture.context).save(
                 PlannedMealDraft(components: [component]), id: nil, mealType: .lunch, day: nil
@@ -456,38 +432,36 @@ struct RecipeSubstitutionTests {
             id: otherIngredient.id, itemID: fixture.substitute.id,
             unitID: fixture.grams.id, quantity: 20
         ), in: otherRecipe)
-        let mealID = try MealStore(context: context).save(
-            mealDraft("Substituted meal", components: [modified, onlyDeleted, other]), id: nil
-        )
         let plannedStore = PlannedMealStore(context: context)
+        try plannedStore.save(PlannedMealDraft(components: [other]), id: nil, mealType: .dinner, day: .monday)
+        let otherPlanID = try #require(context.fetch(FetchDescriptor<PlannedMeal>()).first).id
         try plannedStore.save(PlannedMealDraft(components: [modified, onlyDeleted].map {
             MealComponentDraft(copying: $0)
         }), id: nil, mealType: .lunch, day: nil)
-        let planID = try #require(context.fetch(FetchDescriptor<PlannedMeal>()).first).id
+        let planID = try #require(context.fetch(FetchDescriptor<PlannedMeal>()).first { $0.id != otherPlanID }).id
         let deletedID = fixture.firstIngredient.id
         var recipeDraft = RecipieDraft(recipie: fixture.recipe)
         recipeDraft.ingredients.removeAll { $0.id == deletedID }
         try RecipieStore(context: context).save(recipeDraft, id: fixture.recipe.id)
 
         for verification in [context, ModelContext(context.container)] {
-            let meal = try #require(verification.fetch(Meal.descriptor(id: mealID)).first)
             let plan = try #require(verification.fetch(PlannedMeal.descriptor(id: planID)).first)
-            for components in [meal.orderedComponents, plan.orderedComponents] {
-                #expect(components[0].ingredientOverrides == [RecipeIngredientOverride(ingredient: remaining)])
-                #expect(components[1].ingredientOverrides == nil)
-                #expect(components[0].displayName == "vegetable stew*")
-                #expect(components[1].displayName == "vegetable stew")
-            }
-            #expect(meal.orderedComponents[2].ingredientOverrides == other.ingredientOverrides)
+            let otherPlan = try #require(verification.fetch(PlannedMeal.descriptor(id: otherPlanID)).first)
+            let components = plan.orderedComponents
+            #expect(components[0].ingredientOverrides == [RecipeIngredientOverride(ingredient: remaining)])
+            #expect(components[1].ingredientOverrides == nil)
+            #expect(components[0].displayName == "vegetable stew*")
+            #expect(components[1].displayName == "vegetable stew")
+            #expect(otherPlan.orderedComponents[0].ingredientOverrides == other.ingredientOverrides)
             #expect(try verification.fetch(FetchDescriptor<RecipieIngredient>()).allSatisfy { $0.id != deletedID })
         }
 
         let verification = ModelContext(context.container)
-        let mealStore = MealStore(context: verification)
-        try mealStore.save(mealStore.draft(id: mealID), id: mealID)
         let verifiedPlanStore = PlannedMealStore(context: verification)
         try verifiedPlanStore.save(verifiedPlanStore.draft(id: planID),
                                    id: planID, mealType: .lunch, day: nil)
+        // The unrelated plan is removed so the shopping totals below come only from the edited recipe.
+        try verifiedPlanStore.delete(id: otherPlanID)
         try ShoppingListStore(context: verification).regenerate()
         let entries = try ModelContext(context.container).fetch(FetchDescriptor<ShoppingListEntry>())
         #expect(entries.count == 2)
@@ -499,11 +473,7 @@ struct RecipeSubstitutionTests {
     @Test func replacingRecipeIngredientsByImportClearsObsoleteSubstitutionDependencies() throws {
         let fixture = try Fixture()
         let context = fixture.context
-        let mealID = try MealStore(context: context).save(
-            mealDraft("Substituted meal", components: [modifiedComponent(fixture)]), id: nil
-        )
-        let meal = try #require(context.fetch(Meal.descriptor(id: mealID)).first)
-        try PlannedMealStore(context: context).save(PlannedMealDraft(meal: meal),
+        try PlannedMealStore(context: context).save(PlannedMealDraft(components: [modifiedComponent(fixture)]),
                                                    id: nil, mealType: .lunch, day: nil)
         var draft = RecipieDraft(recipie: fixture.recipe)
         let imported = ImportedRecipieIngredient(
@@ -517,11 +487,9 @@ struct RecipeSubstitutionTests {
         let recipe = try #require(verification.fetch(Recipie.descriptor(id: fixture.recipe.id)).first)
         #expect(recipe.ingredients.map(\.id) == [imported.id])
         let components = try verification.fetch(FetchDescriptor<MealComponent>())
-        #expect(components.count == 2)
+        #expect(components.count == 1)
         #expect(components.allSatisfy { $0.ingredientOverrides == nil })
         #expect(components.allSatisfy { $0.displayName == "vegetable stew" })
-        let mealStore = MealStore(context: verification)
-        try mealStore.save(mealStore.draft(id: mealID), id: mealID)
         let plan = try #require(verification.fetch(FetchDescriptor<PlannedMeal>()).first)
         let plannedStore = PlannedMealStore(context: verification)
         try plannedStore.save(plannedStore.draft(id: plan.id), id: plan.id, mealType: .lunch, day: nil)
@@ -556,8 +524,7 @@ struct RecipeSubstitutionTests {
         try expectOriginalList(fixture, in: ModelContext(context.container))
     }
 
-    @Test(arguments: MealOwner.allCases)
-    func substitutionDependenciesProtectItemsAndUnitsUntilReset(owner: MealOwner) throws {
+    @Test func substitutionDependenciesProtectItemsAndUnitsUntilReset() throws {
         let fixture = try Fixture()
         let context = fixture.context
         let unusedItem = Item(name: "Unused ingredient", category: fixture.original.category, kind: .ingredient)
@@ -566,7 +533,7 @@ struct RecipeSubstitutionTests {
         context.insert(unusedUnit)
         let component = MealComponent(recipe: fixture.recipe)
         component.ingredientOverrides = modifiedComponent(fixture).ingredientOverrides
-        owner.insert(component, named: "Substituted meal", in: context)
+        context.insert(PlannedMeal(mealType: .lunch, components: [component]))
         try context.save()
         #expect(fixture.substitute.mealComponents.isEmpty)
         let itemStore = ItemStore(context: context)
@@ -610,8 +577,8 @@ struct RecipeSubstitutionTests {
         #expect(try reset.fetch(Recipie.descriptor(id: fixture.recipe.id)).first?.ingredients.count == 2)
     }
 
-    @Test(arguments: MealOwner.allCases, OverrideState.allCases)
-    func substitutionCategoriesRejectBatchDeletionBeforeMutation(owner: MealOwner, state: OverrideState) throws {
+    @Test(arguments: OverrideState.allCases)
+    func substitutionCategoriesRejectBatchDeletionBeforeMutation(state: OverrideState) throws {
         let fixture = try Fixture()
         let context = fixture.context
         let substituteCategory = fixture.substitute.category
@@ -627,7 +594,7 @@ struct RecipeSubstitutionTests {
         let component = MealComponent(recipe: fixture.recipe)
         let overrides = modifiedComponent(fixture).ingredientOverrides
         if state == .saved { component.ingredientOverrides = overrides }
-        owner.insert(component, named: "Substitution category dependency", in: context)
+        context.insert(PlannedMeal(mealType: .lunch, components: [component]))
         try context.save()
         if state == .pending { component.ingredientOverrides = overrides }
         #expect(fixture.substitute.mealComponents.isEmpty)
@@ -668,15 +635,6 @@ struct RecipeSubstitutionTests {
     }
 
     enum EditorEntry: CaseIterable { case plannedMeal, dishPicker }
-    enum MealOwner: CaseIterable {
-        case saved, planned
-        func insert(_ component: MealComponent, named name: String, in context: ModelContext) {
-            switch self {
-            case .saved: context.insert(Meal(name: name, mealType: .lunch, components: [component]))
-            case .planned: context.insert(PlannedMeal(mealType: .lunch, components: [component]))
-            }
-        }
-    }
     enum OverrideState: CaseIterable { case saved, pending }
 
     enum InvalidOverride {
@@ -709,13 +667,6 @@ struct RecipeSubstitutionTests {
             unitID: (unit ?? fixture.kilograms).id, quantity: quantity
         ), in: fixture.recipe)
         return component
-    }
-
-    private func mealDraft(_ name: String, components: [MealComponentDraft], type: MealType = .lunch) -> MealDraft {
-        var draft = MealDraft(mealType: type)
-        draft.name = name
-        draft.components = components
-        return draft
     }
 
     private func expectCategories(_ snapshot: (ids: [UUID], orders: [Int]), in context: ModelContext,

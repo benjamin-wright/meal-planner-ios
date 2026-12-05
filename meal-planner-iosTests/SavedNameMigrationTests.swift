@@ -15,7 +15,7 @@ struct SavedNameMigrationTests {
         let oldSchema = Schema([
             meal_planner_ios.Category.self, meal_planner_ios.Unit.self,
             AppSettings.self, Item.self, RecipieIngredient.self,
-            Recipie.self, MealComponent.self, Meal.self, PlannedMeal.self, MealHistory.self,
+            Recipie.self, MealComponent.self, PlannedMeal.self, MealHistory.self,
             PlannedMiscEntry.self, ShoppingListEntry.self,
         ])
         #expect(oldSchema.entitiesByName["SavedNameMigrationRecord"] == nil)
@@ -37,8 +37,8 @@ struct SavedNameMigrationTests {
                                   serves: 4, time: 30, ingredients: [ingredient],
                                   steps: ["Keep This Step."])
             let duplicate = Recipie(name: "tomato soup", summary: "Keep The Duplicate.")
-            let meal = Meal(name: "Family Dinner", mealType: .dinner,
-                            components: [MealComponent(recipe: recipe)])
+            let meal = PlannedMeal(mealType: .dinner, day: .monday,
+                                   components: [MealComponent(recipe: recipe)])
             let history = try MealHistory(name: "Remembered Dinner", mealType: .dinner,
                                            servings: 4, components: meal.components.map { MealComponentDraft(component: $0) },
                                            savedAt: Date(timeIntervalSince1970: 123_456))
@@ -88,8 +88,8 @@ struct SavedNameMigrationTests {
             #expect(ingredient.id == expected.ingredientID && ingredient.item.id == item.id)
             #expect(ingredient.unit.id == expected.weightID && ingredient.quantity == 200)
             #expect(ingredient.sourceText == "200 g Tomatoes, Chopped")
-            let meal = try #require(context.fetch(FetchDescriptor<Meal>()).first)
-            #expect(meal.name == "family dinner" && meal.components.count == 1)
+            let meal = try #require(context.fetch(FetchDescriptor<PlannedMeal>()).first)
+            #expect(meal.components.count == 1)
             #expect(meal.components.first?.id == expected.componentID)
             #expect(meal.components.first?.recipe?.id == recipe.id)
             let history = try #require(context.fetch(MealHistory.descriptor(id: expected.historyID)).first)

@@ -21,11 +21,10 @@ final class FlowRouter {
         case item(kind: ItemKind?)
         case unit(type: UnitType, allowsTypeChange: Bool)
         case recipe
-        case meal(MealType)
     }
 
     enum Route: Hashable {
-        case units, categories, items, recipies, meals
+        case units, categories, items, recipies
         case newPlannedMeal(mealType: MealType, day: Day?)
         case editPlannedMeal(UUID)
         case newPlannedMisc, editPlannedMisc(UUID)
@@ -42,15 +41,13 @@ final class FlowRouter {
         case newRecipie, editRecipie(UUID)
         case recipieIngredient(Session<RecipieIngredientDraft>, isEditing: Bool)
         case importedRecipieIngredient(Session<ImportedRecipieIngredient>)
-        case mealPicker(Session<UUID>, initialMealType: MealType)
         case mealDiscovery(Session<PlannedMealDraft>, mealType: MealType, plannedMealID: UUID?)
-        case newMeal(MealType), newMealDraft(MealDraft), editMeal(UUID)
         case creation(CreationScreen, Session<UUID>)
 
         fileprivate var sessionID: UUID? {
             switch self {
             case .categoryPicker(let session), .itemPicker(let session, _),
-                 .unitPicker(let session, _), .mealPicker(let session, _),
+                 .unitPicker(let session, _),
                  .creation(_, let session): session.id
             case .dishPicker(let session, _), .mealComponent(let session, _),
                  .plannedRecipe(let session): session.id
@@ -123,13 +120,6 @@ final class FlowRouter {
         } else {
             path.append(.mealComponent(session, isEditing: isEditing))
         }
-        return session
-    }
-
-    @discardableResult
-    func showPlannerMealPicker(mealType: MealType, onSelect: @escaping (UUID) -> Void) -> Session<UUID> {
-        let session = session(onComplete: onSelect)
-        path.append(.mealPicker(session, initialMealType: mealType))
         return session
     }
 

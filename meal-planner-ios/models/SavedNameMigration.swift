@@ -22,7 +22,6 @@ enum SavedNameMigration {
         let categories = try context.fetch(FetchDescriptor<Category>())
         let items = try context.fetch(FetchDescriptor<Item>())
         let recipes = try context.fetch(FetchDescriptor<Recipie>())
-        let meals = try context.fetch(FetchDescriptor<Meal>())
         let units = try context.fetch(FetchDescriptor<Unit>())
         let histories = try context.fetch(FetchDescriptor<MealHistory>())
         let shoppingEntries = try context.fetch(FetchDescriptor<ShoppingListEntry>())
@@ -31,7 +30,6 @@ enum SavedNameMigration {
         categories.forEach { $0.name = $0.name.lowercased() }
         items.forEach { $0.name = $0.name.lowercased() }
         recipes.forEach { $0.name = $0.name.lowercased() }
-        meals.forEach { $0.name = $0.name.lowercased() }
         units.forEach { $0.name = $0.name.lowercased() }
         histories.forEach { $0.name = $0.name.lowercased() }
         shoppingEntries.forEach { $0.name = $0.name.lowercased() }

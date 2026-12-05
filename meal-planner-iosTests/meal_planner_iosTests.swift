@@ -138,81 +138,6 @@ struct meal_planner_iosTests {
     }
 
     @MainActor
-    @Test func mealStoreCreatesUpdatesAndDeletesMeals() throws {
-        let context = try makeMealContext()
-        let recipie = Recipie(name: "Tomato soup")
-        let category = Category(name: "Prepared", order: 0)
-        let readymeal = Item(
-            name: "Prepared salad",
-            category: category,
-            kind: .readymeal,
-            readymealData: ReadymealData()
-        )
-        context.insert(category)
-        context.insert(recipie)
-        context.insert(readymeal)
-        try context.save()
-
-        var draft = MealDraft(mealType: .dinner)
-        draft.name = "Soup supper"
-        draft.components = [
-            MealComponentDraft(source: .recipe(recipie.id), course: .starter),
-            MealComponentDraft(source: .readymeal(readymeal.id), course: .side),
-        ]
-
-        let store = MealStore(context: context)
-        try store.save(draft, id: nil)
-
-        let meal = try #require(context.fetch(FetchDescriptor<Meal>()).first)
-        #expect(meal.name == "Soup supper")
-        #expect(meal.orderedComponents.map(\.source) == [.recipe(recipie.id), .readymeal(readymeal.id)])
-        #expect(meal.orderedComponents.map(\.courseEnum) == [.starter, .side])
-        #expect(try store.draft(id: meal.id).components == draft.components)
-
-        draft.name = "Updated soup supper"
-        try store.save(draft, id: meal.id)
-        #expect(meal.name == "Updated soup supper")
-
-        try store.delete(ids: [meal.id])
-        #expect(try context.fetch(FetchDescriptor<Meal>()).isEmpty)
-    }
-
-    @MainActor
-    @Test func mealStoreRejectsMissingDishReferences() throws {
-        let context = try makeMealContext()
-        var draft = MealDraft(mealType: .dinner)
-        draft.name = "Missing dish meal"
-        draft.components = [MealComponentDraft(source: .recipe(UUID()))]
-
-        #expect {
-            try MealStore(context: context).save(draft, id: nil)
-        } throws: { error in
-            guard let error = error as? MealStore.Error,
-                  case .invalidComponent(.missingSource) = error else { return false }
-            return true
-        }
-
-        #expect(try context.fetch(FetchDescriptor<Meal>()).isEmpty)
-    }
-
-    @Test func plannedMealDraftPrefillsANewUnnamedMeal() {
-        let components = [
-            MealComponentDraft(source: .recipe(UUID()), course: .main),
-            MealComponentDraft(source: .readymeal(UUID()), course: .side),
-        ]
-        let plannedDraft = PlannedMealDraft(components: components)
-
-        let mealDraft = MealDraft(plannedMeal: plannedDraft, mealType: .lunch)
-
-        #expect(mealDraft.name.isEmpty)
-        #expect(mealDraft.mealType == .lunch)
-        #expect(mealDraft.components.map(\.source) == components.map(\.source))
-        #expect(mealDraft.components.map(\.course) == components.map(\.course))
-        #expect(Set(mealDraft.components.map(\.id)).isDisjoint(with: Set(components.map(\.id))))
-        #expect(plannedDraft.servings == 2)
-    }
-
-    @MainActor
     @Test func movingDinnerSwapsOnlyTheTwoDaysAndPreservesIndependentComponents() throws {
         let context = try makePlannerContext()
         context.autosaveEnabled = false
@@ -322,12 +247,10 @@ struct meal_planner_iosTests {
         let unit = Unit(name: "count", type: .count, magnitudes: [])
         let item = Item(name: "Apples", category: category, kind: .ingredient)
         let recipe = Recipie(name: "Apple salad")
-        let template = Meal(name: "Lunch", mealType: .lunch, components: [MealComponent(recipe: recipe)])
         context.insert(category)
         context.insert(unit)
         context.insert(item)
         context.insert(recipe)
-        context.insert(template)
         context.insert(PlannedMeal(mealType: .lunch, components: [MealComponent(recipe: recipe)]))
         context.insert(PlannedMeal(mealType: .dinner, day: .monday, components: [MealComponent(ingredient: item, unit: unit, quantity: 1)]))
         context.insert(PlannedMiscEntry(item: item, unit: unit))
@@ -341,7 +264,6 @@ struct meal_planner_iosTests {
 
         #expect(try context.fetch(FetchDescriptor<PlannedMeal>()).isEmpty)
         #expect(try context.fetch(FetchDescriptor<PlannedMiscEntry>()).isEmpty)
-        #expect(try context.fetch(FetchDescriptor<Meal>()).map(\.id) == [template.id])
         #expect(try context.fetch(FetchDescriptor<Recipie>()).map(\.id) == [recipe.id])
         #expect(try context.fetch(FetchDescriptor<Item>()).map(\.id) == [item.id])
         #expect(try context.fetch(FetchDescriptor<ShoppingListEntry>()).count == 1)
@@ -566,13 +488,9 @@ struct meal_planner_iosTests {
         ])
     }
 
-    private func makeMealContext() throws -> ModelContext {
-        try makeTestContext([Category.self, Item.self, Recipie.self, Meal.self])
-    }
-
     private func makePlannerContext() throws -> ModelContext {
         try makeTestContext([
-            Category.self, Unit.self, Item.self, Recipie.self, Meal.self,
+            Category.self, Unit.self, Item.self, Recipie.self,
             PlannedMeal.self, PlannedMiscEntry.self,
         ])
     }
@@ -580,7 +498,7 @@ struct meal_planner_iosTests {
     private func makeShoppingContext() throws -> ModelContext {
         try makeTestContext([
             Category.self, Unit.self, AppSettings.self, Item.self, RecipieIngredient.self,
-            Recipie.self, Meal.self, PlannedMeal.self, PlannedMiscEntry.self, ShoppingListEntry.self,
+            Recipie.self, PlannedMeal.self, PlannedMiscEntry.self, ShoppingListEntry.self,
         ])
     }
 

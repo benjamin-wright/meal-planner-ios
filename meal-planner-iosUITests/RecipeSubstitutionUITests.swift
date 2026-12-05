@@ -187,12 +187,12 @@ final class RecipeSubstitutionUITests: MealPlannerUITestCase {
             XCTAssertFalse(plan(named: "carrot soup*", in: app).exists)
         }
 
-        XCTContext.runActivity(named: "Replace Monday dinner with a lunch template without changing its slot") { _ in
+        XCTContext.runActivity(named: "Replace Monday dinner with a lunch recipe without changing its slot") { _ in
             let originalDinner = plan(named: "carrot soup", in: app)
             XCTAssertTrue(originalDinner.waitForExistence(timeout: 5), app.debugDescription)
             editDinner(on: "Monday", in: app)
             app.buttons["chooseMeal"].tap()
-            XCTAssertTrue(app.navigationBars["Choose a meal"].waitForExistence(timeout: 5))
+            XCTAssertTrue(app.navigationBars["Choose a recipe"].waitForExistence(timeout: 5))
             app.buttons["mealDiscovery-name"].tap()
             XCTAssertTrue(app.navigationBars["By name"].waitForExistence(timeout: 5))
             let mealType = app.buttons["discoveryMealType"]
@@ -200,10 +200,14 @@ final class RecipeSubstitutionUITests: MealPlannerUITestCase {
             mealType.tap()
             app.buttons["Lunch"].tap()
             XCTAssertEqual(mealType.value as? String, "Lunch")
-            let lunchTemplate = app.buttons["useMeal-salmon lunch"]
-            scrollTo(lunchTemplate, in: app)
-            XCTAssertTrue(lunchTemplate.waitForExistence(timeout: 5), app.debugDescription)
-            lunchTemplate.tap()
+            let lunchRecipe = app.buttons["useRecipe-salmon salad"]
+            scrollTo(lunchRecipe, in: app)
+            XCTAssertTrue(lunchRecipe.waitForExistence(timeout: 5), app.debugDescription)
+            lunchRecipe.tap()
+            XCTAssertTrue(app.navigationBars["Add sides"].waitForExistence(timeout: 5))
+            let confirm = app.buttons["confirmMealChoice"]
+            scrollTo(confirm, in: app)
+            confirm.tap()
             XCTAssertTrue(app.navigationBars["Monday Dinner"].waitForExistence(timeout: 5))
             savePlan("Save", in: app)
 

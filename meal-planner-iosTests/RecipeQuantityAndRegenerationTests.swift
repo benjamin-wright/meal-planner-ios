@@ -135,7 +135,7 @@ struct RecipeQuantityAndRegenerationTests {
     private func makeFixture() throws -> Fixture {
         let context = try makeTestContext([
             Category.self, Unit.self, AppSettings.self, Item.self, RecipieIngredient.self,
-            Recipie.self, Meal.self, PlannedMeal.self, PlannedMiscEntry.self, ShoppingListEntry.self,
+            Recipie.self, PlannedMeal.self, PlannedMiscEntry.self, ShoppingListEntry.self,
         ], autosaveEnabled: false)
         let category = Category(name: "Produce", order: 0)
         let count = Unit(name: "count", type: .count, magnitudes: [])
