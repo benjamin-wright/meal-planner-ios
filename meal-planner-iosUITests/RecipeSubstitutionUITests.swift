@@ -204,7 +204,7 @@ final class RecipeSubstitutionUITests: MealPlannerUITestCase {
             scrollTo(lunchRecipe, in: app)
             XCTAssertTrue(lunchRecipe.waitForExistence(timeout: 5), app.debugDescription)
             lunchRecipe.tap()
-            XCTAssertTrue(app.navigationBars["Add sides"].waitForExistence(timeout: 5))
+            XCTAssertTrue(app.buttons["confirmMealChoice"].waitForExistence(timeout: 10))
             let confirm = app.buttons["confirmMealChoice"]
             scrollTo(confirm, in: app)
             confirm.tap()

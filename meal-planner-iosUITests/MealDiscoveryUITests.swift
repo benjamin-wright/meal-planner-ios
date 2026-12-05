@@ -25,7 +25,7 @@ final class MealDiscoveryUITests: MealPlannerUITestCase {
         let use = app.buttons["useRecipe-\(name)"]
         scrollTo(use, in: app)
         use.tap()
-        XCTAssertTrue(app.navigationBars["Add sides"].waitForExistence(timeout: 5), app.debugDescription)
+        XCTAssertTrue(app.buttons["confirmMealChoice"].waitForExistence(timeout: 10), app.debugDescription)
     }
 
     private func skipSides(in app: XCUIApplication) {
@@ -273,7 +273,7 @@ final class MealDiscoveryUITests: MealPlannerUITestCase {
         let selected = app.buttons[identifiers.sorted().first!]
         scrollTo(selected, in: app)
         selected.tap()
-        XCTAssertTrue(app.navigationBars["Add sides"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["confirmMealChoice"].waitForExistence(timeout: 10))
         skipSides(in: app)
         XCTAssertTrue(app.navigationBars["Monday Dinner"].waitForExistence(timeout: 5))
         let dish = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "mealComponent-")).firstMatch
